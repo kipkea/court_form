@@ -154,4 +154,198 @@ class ApiService {
     final res = await _dio.get('print-logs/summary/');
     return Map<String, dynamic>.from(res.data);
   }
+
+  // ===========================================================================
+  // eForms & Vehicle Management APIs
+  // ===========================================================================
+
+  Future<List<Map<String, dynamic>>> fetchEformCategories({bool activeOnly = false}) async {
+    final res = await _dio.get('../eforms/categories/', queryParameters: {
+      if (activeOnly) 'active_only': 'true',
+    });
+    return List<Map<String, dynamic>>.from(res.data);
+  }
+
+  Future<Map<String, dynamic>> createEformCategory(Map<String, dynamic> data) async {
+    final res = await _dio.post('../eforms/categories/', data: data);
+    return Map<String, dynamic>.from(res.data);
+  }
+
+  Future<Map<String, dynamic>> updateEformCategory(int id, Map<String, dynamic> data) async {
+    final res = await _dio.put('../eforms/categories/$id/', data: data);
+    return Map<String, dynamic>.from(res.data);
+  }
+
+  Future<void> deleteEformCategory(int id) async {
+    await _dio.delete('../eforms/categories/$id/');
+  }
+
+  Future<List<Map<String, dynamic>>> fetchEformTypes({
+    String? category,
+    bool? isVehicle,
+    bool activeOnly = false,
+  }) async {
+    final res = await _dio.get('../eforms/forms/', queryParameters: {
+      if (category != null && category != 'ALL') 'category': category,
+      if (isVehicle != null) 'is_vehicle_form': isVehicle.toString(),
+      if (activeOnly) 'active_only': 'true',
+    });
+    return List<Map<String, dynamic>>.from(res.data);
+  }
+
+  Future<Map<String, dynamic>> fetchEformTypeDetail(int id) async {
+    final res = await _dio.get('../eforms/forms/$id/');
+    return Map<String, dynamic>.from(res.data);
+  }
+
+  Future<Map<String, dynamic>> createEformType(Map<String, dynamic> data) async {
+    final res = await _dio.post('../eforms/forms/', data: data);
+    return Map<String, dynamic>.from(res.data);
+  }
+
+  Future<Map<String, dynamic>> updateEformType(int id, Map<String, dynamic> data) async {
+    final res = await _dio.patch('../eforms/forms/$id/', data: data);
+    return Map<String, dynamic>.from(res.data);
+  }
+
+  Future<Map<String, dynamic>> duplicateEformType(int id) async {
+    final res = await _dio.post('../eforms/forms/$id/duplicate/');
+    return Map<String, dynamic>.from(res.data);
+  }
+
+  Future<void> deleteEformType(int id) async {
+    await _dio.delete('../eforms/forms/$id/');
+  }
+
+  Future<List<Map<String, dynamic>>> fetchSuggestions(
+    String fieldName, {
+    String? formCode,
+    String? q,
+  }) async {
+    final res = await _dio.get('../eforms/suggestions/', queryParameters: {
+      'field_name': fieldName,
+      if (formCode != null && formCode.isNotEmpty) 'form_code': formCode,
+      if (q != null && q.isNotEmpty) 'q': q,
+    });
+    final list = res.data['results'] as List? ?? [];
+    return List<Map<String, dynamic>>.from(list);
+  }
+
+  Future<void> recordSuggestion(String fieldName, String value, {String? formCode}) async {
+    await _dio.post('../eforms/suggestions/', data: {
+      'field_name': fieldName,
+      'value': value,
+      'form_code': ?formCode,
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> fetchVehicles({
+    String? status,
+    String? type,
+    bool activeOnly = false,
+  }) async {
+    final res = await _dio.get('../eforms/vehicles/', queryParameters: {
+      if (status != null && status != 'ALL') 'status': status,
+      if (type != null && type != 'ALL') 'type': type,
+      if (activeOnly) 'active_only': 'true',
+    });
+    return List<Map<String, dynamic>>.from(res.data);
+  }
+
+  Future<Map<String, dynamic>> createVehicle(Map<String, dynamic> data) async {
+    final res = await _dio.post('../eforms/vehicles/', data: data);
+    return Map<String, dynamic>.from(res.data);
+  }
+
+  Future<Map<String, dynamic>> updateVehicle(int id, Map<String, dynamic> data) async {
+    final res = await _dio.put('../eforms/vehicles/$id/', data: data);
+    return Map<String, dynamic>.from(res.data);
+  }
+
+  Future<void> deleteVehicle(int id) async {
+    await _dio.delete('../eforms/vehicles/$id/');
+  }
+
+  Future<List<Map<String, dynamic>>> fetchVehicleTypes() async {
+    final res = await _dio.get('../eforms/vehicle-types/');
+    return List<Map<String, dynamic>>.from(res.data);
+  }
+
+  Future<List<Map<String, dynamic>>> fetchDrivers({bool activeOnly = false}) async {
+    final res = await _dio.get('../eforms/drivers/', queryParameters: {
+      if (activeOnly) 'active_only': 'true',
+    });
+    return List<Map<String, dynamic>>.from(res.data);
+  }
+
+  Future<Map<String, dynamic>> createDriver(Map<String, dynamic> data) async {
+    final res = await _dio.post('../eforms/drivers/', data: data);
+    return Map<String, dynamic>.from(res.data);
+  }
+
+  Future<List<Map<String, dynamic>>> fetchSubmissions({
+    String? status,
+    String? formCode,
+    String? q,
+    bool? myOnly,
+  }) async {
+    final res = await _dio.get('../eforms/submissions/', queryParameters: {
+      if (status != null && status != 'ALL') 'status': status,
+      if (formCode != null && formCode.isNotEmpty) 'form_code': formCode,
+      if (q != null && q.isNotEmpty) 'q': q,
+      if (myOnly == true) 'my_only': 'true',
+    });
+    return List<Map<String, dynamic>>.from(res.data);
+  }
+
+  Future<Map<String, dynamic>> fetchSubmissionDetail(int id) async {
+    final res = await _dio.get('../eforms/submissions/$id/');
+    return Map<String, dynamic>.from(res.data);
+  }
+
+  Future<Map<String, dynamic>> createSubmission(Map<String, dynamic> data) async {
+    final res = await _dio.post('../eforms/submissions/', data: data);
+    return Map<String, dynamic>.from(res.data);
+  }
+
+  Future<Map<String, dynamic>> performSubmissionAction(int id, Map<String, dynamic> data) async {
+    final res = await _dio.post('../eforms/submissions/$id/action/', data: data);
+    return Map<String, dynamic>.from(res.data);
+  }
+
+  Future<Map<String, dynamic>> completeSubmissionTrip(int id, Map<String, dynamic> data) async {
+    final res = await _dio.post('../eforms/submissions/$id/complete-trip/', data: data);
+    return Map<String, dynamic>.from(res.data);
+  }
+
+  Future<Uint8List> fetchSubmissionPdfBytes(int id) async {
+    final res = await _dio.get<List<int>>(
+      '../eforms/submissions/$id/render-pdf/',
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return Uint8List.fromList(res.data ?? []);
+  }
+
+  Future<Uint8List> fetchStudioPreviewPdfBytes(
+    Map<String, dynamic> layoutJson,
+    Map<String, dynamic> values,
+  ) async {
+    final res = await _dio.post<List<int>>(
+      '../eforms/render-studio-pdf/',
+      data: {
+        'layout_json': layoutJson,
+        'values': values,
+      },
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return Uint8List.fromList(res.data ?? []);
+  }
+
+  String getSubmissionPdfUrl(int id) {
+    final origin = _dio.options.baseUrl;
+    final cleanOrigin = origin.endsWith('/') ? origin.substring(0, origin.length - 1) : origin;
+    final parent = cleanOrigin.replaceAll('/api/form', '/api/eforms');
+    final tokParam = _token != null && _token!.isNotEmpty ? '?token=$_token' : '';
+    return '$parent/submissions/$id/render-pdf/$tokParam';
+  }
 }

@@ -56,8 +56,22 @@ class FormProvider extends ChangeNotifier {
   List<Map<String, dynamic>> printLogs = [];
   Map<String, dynamic> printLogSummary = {};
 
+  bool _isSimulatingUser = false;
+  bool get isSimulatingUser => _isSimulatingUser;
+  bool get realIsFormAdmin => isLiteMode || (user?['is_form_admin'] == true);
+  bool get canSwitchRole => !isLiteMode && (user?['is_form_admin'] == true);
+
+  void setSimulateUser(bool val) {
+    if (_isSimulatingUser != val) {
+      _isSimulatingUser = val;
+      notifyListeners();
+    }
+  }
+
   bool get isAuthenticated => isLiteMode || (user != null && _api.token != null);
-  bool get isFormAdmin => isLiteMode || (user?['is_form_admin'] == true);
+  bool get isFormAdmin => _isSimulatingUser ? false : realIsFormAdmin;
+  ApiService get apiService => _api;
+  String get currentUserName => displayName;
   String get displayName => (user?['display_name'] ?? user?['username'] ?? 'ผู้ใช้งาน').toString();
   String get department => (user?['department'] ?? 'ศาลแขวงเชียงดาว').toString();
   String get position => (user?['position'] ?? 'เจ้าหน้าที่ศาล').toString();

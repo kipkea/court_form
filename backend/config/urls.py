@@ -92,6 +92,8 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/form/', include('formstudio.urls')),
     path('form/api/form/', include('formstudio.urls')),
+    path('api/eforms/', include('eforms.urls')),
+    path('form/api/eforms/', include('eforms.urls')),
     path('api/', include('formstudio.urls')),
 ]
 

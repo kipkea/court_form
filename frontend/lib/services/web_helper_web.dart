@@ -30,6 +30,21 @@ void openExternalUrl(String url) {
   } catch (_) {}
 }
 
+void openUrlInNewTab(String url) {
+  try {
+    final win = web.window.open(url, '_blank');
+    if (win == null) {
+      final anchor = web.document.createElement('a') as web.HTMLAnchorElement;
+      anchor.href = url;
+      anchor.target = '_blank';
+      anchor.rel = 'noopener noreferrer';
+      anchor.click();
+    }
+  } catch (e) {
+    debugPrint('openUrlInNewTab error: $e');
+  }
+}
+
 bool checkPlatformLiteFlag() {
   try {
     final mode = Uri.base.queryParameters['mode']?.toLowerCase();
@@ -74,11 +89,17 @@ Future<void> saveFileBytes(
   }
 }
 
-Future<void> printPdfBytes(Uint8List pdfBytes) async {
+Future<void> printPdfBytes(Uint8List pdfBytes, {String filename = 'court_form.pdf'}) async {
   try {
     final blob = web.Blob([pdfBytes.toJS].toJS, web.BlobPropertyBag(type: 'application/pdf'));
     final url = web.URL.createObjectURL(blob);
-    web.window.open(url, '_blank');
+    final win = web.window.open(url, '_blank');
+    if (win == null) {
+      final anchor = web.document.createElement('a') as web.HTMLAnchorElement;
+      anchor.href = url;
+      anchor.download = filename;
+      anchor.click();
+    }
   } catch (e) {
     debugPrint('printPdfBytes error: $e');
   }

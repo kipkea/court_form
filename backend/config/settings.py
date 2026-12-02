@@ -45,6 +45,7 @@ INSTALLED_APPS = [
 
     # Main Form Studio App
     'formstudio',
+    'eforms',
 ]
 
 AUTH_USER_MODEL = 'budget.User'

@@ -6,9 +6,13 @@ import 'screens/admin_logs_tab.dart';
 import 'screens/admin_manage_tab.dart';
 import 'screens/batch_merge_tab.dart';
 import 'screens/workspace_tab.dart';
+import 'screens/eforms_catalog_tab.dart';
+import 'screens/vehicle_approvals_tab.dart';
 import 'widgets/court_header.dart';
 
 void main(List<String> args) {
+  WidgetsFlutterBinding.ensureInitialized();
+  GoogleFonts.config.allowRuntimeFetching = false;
   runApp(
     ChangeNotifierProvider(
       create: (_) => FormProvider()..initialize(cliArgs: args),
@@ -26,6 +30,8 @@ class CourtFormApp extends StatelessWidget {
       title: 'ระบบออกแบบและจัดพิมพ์แบบฟอร์มอัจฉริยะ - ศาลแขวงเชียงดาว',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
+        fontFamily: 'Sarabun',
+        fontFamilyFallback: const ['Sarabun', 'THSarabunNew', 'CourtEmoji', 'CourtSymbols'],
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF00695C)),
         useMaterial3: true,
         textTheme: GoogleFonts.sarabunTextTheme(),
@@ -77,9 +83,11 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     final showServerAdminTabs = isAdmin && !prov.isLiteMode;
 
     final tabs = <Widget>[
-      WorkspaceTab(onSwitchToBatchTab: () => setState(() => _activeTabIndex = 1)),
+      EformsCatalogTab(onSwitchToApprovalsTab: () => setState(() => _activeTabIndex = 1)),
+      const VehicleApprovalsTab(),
+      WorkspaceTab(onSwitchToBatchTab: () => setState(() => _activeTabIndex = 3)),
       const BatchMergeTab(),
-      if (showServerAdminTabs) AdminManageTab(onOpenDesigner: () => setState(() => _activeTabIndex = 0)),
+      if (showServerAdminTabs) AdminManageTab(onOpenDesigner: () => setState(() => _activeTabIndex = 2)),
       if (showServerAdminTabs) const AdminLogsTab(),
     ];
 
@@ -98,32 +106,46 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                 _navTabButton(
                   index: 0,
                   currentIndex: safeIdx,
-                  icon: Icons.design_services_rounded,
-                  label: '1. กรอกและขยับแบบพิมพ์สด (Live Canvas)',
+                  icon: Icons.dynamic_form_rounded,
+                  label: '1. กรอกแบบฟอร์ม / ขอใช้รถ (eForms)',
                 ),
                 const SizedBox(width: 8),
                 _navTabButton(
                   index: 1,
                   currentIndex: safeIdx,
+                  icon: Icons.rule_folder_rounded,
+                  label: '2. อนุมัติ & บันทึกไมล์ (Approvals & Trips)',
+                ),
+                const SizedBox(width: 8),
+                _navTabButton(
+                  index: 2,
+                  currentIndex: safeIdx,
+                  icon: Icons.design_services_rounded,
+                  label: '3. ขยับแบบพิมพ์สด (Live Canvas)',
+                ),
+                const SizedBox(width: 8),
+                _navTabButton(
+                  index: 3,
+                  currentIndex: safeIdx,
                   icon: Icons.library_books_rounded,
                   label: prov.isLiteMode
-                      ? '2. พิมพ์ต่อเนื่องหลายแผ่น (CSV Batch)'
-                      : '2. พิมพ์ต่อเนื่องหลายแผ่น (Batch / Excel / Data Source)',
+                      ? '4. พิมพ์ต่อเนื่อง (CSV Batch)'
+                      : '4. พิมพ์ต่อเนื่อง (Batch / Excel)',
                 ),
                 if (showServerAdminTabs) ...[
                   const SizedBox(width: 8),
                   _navTabButton(
-                    index: 2,
+                    index: 4,
                     currentIndex: safeIdx,
                     icon: Icons.settings_suggest_rounded,
-                    label: '3. จัดการแม่แบบ & แหล่งข้อมูลที่อนุญาต (Admin)',
+                    label: '5. จัดการแม่แบบ (Admin)',
                   ),
                   const SizedBox(width: 8),
                   _navTabButton(
-                    index: 3,
+                    index: 5,
                     currentIndex: safeIdx,
                     icon: Icons.history_edu_rounded,
-                    label: '4. ประวัติการพิมพ์ Audit Log (Admin)',
+                    label: '6. ประวัติการพิมพ์ (Admin)',
                   ),
                 ],
                 const Spacer(),

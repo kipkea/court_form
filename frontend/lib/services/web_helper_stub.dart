@@ -22,6 +22,12 @@ void openExternalUrl(String url) {
   } catch (_) {}
 }
 
+void openUrlInNewTab(String url) {
+  try {
+    Process.run('cmd', ['/c', 'start', '', url]);
+  } catch (_) {}
+}
+
 bool checkPlatformLiteFlag() {
   try {
     if (Platform.environment['COURT_FORM_LITE'] == '1') return true;
@@ -85,11 +91,12 @@ Future<void> saveFileBytes(
   } catch (_) {}
 }
 
-Future<void> printPdfBytes(Uint8List pdfBytes) async {
+Future<void> printPdfBytes(Uint8List pdfBytes, {String filename = 'court_form.pdf'}) async {
   try {
     final tempDir = Directory.systemTemp;
+    final safeName = filename.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
     final ts = DateTime.now().millisecondsSinceEpoch;
-    final tempFile = File('${tempDir.path}\\court_form_print_$ts.pdf');
+    final tempFile = File('${tempDir.path}\\${ts}_$safeName');
     await tempFile.writeAsBytes(pdfBytes, flush: true);
     await Process.run('cmd', ['/c', 'start', '', tempFile.path]);
   } catch (_) {}

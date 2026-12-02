@@ -1,1 +1,1 @@
-{"version":2,"entries":[{"package":"frontend","rootUri":"../","packageUri":"lib/"}]}
+{"version":2,"entries":[{"package":"court_shared_ui","rootUri":"../../../court_shared_ui/","packageUri":"lib/"},{"package":"frontend","rootUri":"../","packageUri":"lib/"}]}

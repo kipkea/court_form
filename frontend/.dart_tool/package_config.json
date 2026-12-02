@@ -50,6 +50,12 @@
       "languageVersion": "3.4"
     },
     {
+      "name": "court_shared_ui",
+      "rootUri": "../../../court_shared_ui",
+      "packageUri": "lib/",
+      "languageVersion": "3.7"
+    },
+    {
       "name": "cross_file",
       "rootUri": "file:///C:/Users/%E0%B8%AD%E0%B8%A0%E0%B8%B4%E0%B8%8A%E0%B8%B2%E0%B8%95%E0%B8%B4%20%E0%B8%81%E0%B8%B1%E0%B8%99%E0%B8%AA%E0%B8%B5%E0%B8%99%E0%B8%A7%E0%B8%A5/AppData/Local/Pub/Cache/hosted/pub.dev/cross_file-0.3.5+5",
       "packageUri": "lib/",
@@ -102,6 +108,12 @@
       "rootUri": "file:///C:/Users/%E0%B8%AD%E0%B8%A0%E0%B8%B4%E0%B8%8A%E0%B8%B2%E0%B8%95%E0%B8%B4%20%E0%B8%81%E0%B8%B1%E0%B8%99%E0%B8%AA%E0%B8%B5%E0%B8%99%E0%B8%A7%E0%B8%A5/AppData/Local/Pub/Cache/hosted/pub.dev/ffi_leak_tracker-0.1.2",
       "packageUri": "lib/",
       "languageVersion": "3.10"
+    },
+    {
+      "name": "file",
+      "rootUri": "file:///C:/Users/%E0%B8%AD%E0%B8%A0%E0%B8%B4%E0%B8%8A%E0%B8%B2%E0%B8%95%E0%B8%B4%20%E0%B8%81%E0%B8%B1%E0%B8%99%E0%B8%AA%E0%B8%B5%E0%B8%99%E0%B8%A7%E0%B8%A5/AppData/Local/Pub/Cache/hosted/pub.dev/file-7.0.1",
+      "packageUri": "lib/",
+      "languageVersion": "3.0"
     },
     {
       "name": "file_picker",
@@ -350,10 +362,64 @@
       "languageVersion": "3.4"
     },
     {
+      "name": "qr",
+      "rootUri": "file:///C:/Users/%E0%B8%AD%E0%B8%A0%E0%B8%B4%E0%B8%8A%E0%B8%B2%E0%B8%95%E0%B8%B4%20%E0%B8%81%E0%B8%B1%E0%B8%99%E0%B8%AA%E0%B8%B5%E0%B8%99%E0%B8%A7%E0%B8%A5/AppData/Local/Pub/Cache/hosted/pub.dev/qr-3.0.3",
+      "packageUri": "lib/",
+      "languageVersion": "3.4"
+    },
+    {
+      "name": "qr_flutter",
+      "rootUri": "file:///C:/Users/%E0%B8%AD%E0%B8%A0%E0%B8%B4%E0%B8%8A%E0%B8%B2%E0%B8%95%E0%B8%B4%20%E0%B8%81%E0%B8%B1%E0%B8%99%E0%B8%AA%E0%B8%B5%E0%B8%99%E0%B8%A7%E0%B8%A5/AppData/Local/Pub/Cache/hosted/pub.dev/qr_flutter-4.1.0",
+      "packageUri": "lib/",
+      "languageVersion": "2.19"
+    },
+    {
       "name": "record_use",
       "rootUri": "file:///C:/Users/%E0%B8%AD%E0%B8%A0%E0%B8%B4%E0%B8%8A%E0%B8%B2%E0%B8%95%E0%B8%B4%20%E0%B8%81%E0%B8%B1%E0%B8%99%E0%B8%AA%E0%B8%B5%E0%B8%99%E0%B8%A7%E0%B8%A5/AppData/Local/Pub/Cache/hosted/pub.dev/record_use-0.6.0",
       "packageUri": "lib/",
       "languageVersion": "3.10"
+    },
+    {
+      "name": "shared_preferences",
+      "rootUri": "file:///C:/Users/%E0%B8%AD%E0%B8%A0%E0%B8%B4%E0%B8%8A%E0%B8%B2%E0%B8%95%E0%B8%B4%20%E0%B8%81%E0%B8%B1%E0%B8%99%E0%B8%AA%E0%B8%B5%E0%B8%99%E0%B8%A7%E0%B8%A5/AppData/Local/Pub/Cache/hosted/pub.dev/shared_preferences-2.5.6",
+      "packageUri": "lib/",
+      "languageVersion": "3.11"
+    },
+    {
+      "name": "shared_preferences_android",
+      "rootUri": "file:///C:/Users/%E0%B8%AD%E0%B8%A0%E0%B8%B4%E0%B8%8A%E0%B8%B2%E0%B8%95%E0%B8%B4%20%E0%B8%81%E0%B8%B1%E0%B8%99%E0%B8%AA%E0%B8%B5%E0%B8%99%E0%B8%A7%E0%B8%A5/AppData/Local/Pub/Cache/hosted/pub.dev/shared_preferences_android-2.4.28",
+      "packageUri": "lib/",
+      "languageVersion": "3.12"
+    },
+    {
+      "name": "shared_preferences_foundation",
+      "rootUri": "file:///C:/Users/%E0%B8%AD%E0%B8%A0%E0%B8%B4%E0%B8%8A%E0%B8%B2%E0%B8%95%E0%B8%B4%20%E0%B8%81%E0%B8%B1%E0%B8%99%E0%B8%AA%E0%B8%B5%E0%B8%99%E0%B8%A7%E0%B8%A5/AppData/Local/Pub/Cache/hosted/pub.dev/shared_preferences_foundation-2.5.7",
+      "packageUri": "lib/",
+      "languageVersion": "3.10"
+    },
+    {
+      "name": "shared_preferences_linux",
+      "rootUri": "file:///C:/Users/%E0%B8%AD%E0%B8%A0%E0%B8%B4%E0%B8%8A%E0%B8%B2%E0%B8%95%E0%B8%B4%20%E0%B8%81%E0%B8%B1%E0%B8%99%E0%B8%AA%E0%B8%B5%E0%B8%99%E0%B8%A7%E0%B8%A5/AppData/Local/Pub/Cache/hosted/pub.dev/shared_preferences_linux-2.4.1",
+      "packageUri": "lib/",
+      "languageVersion": "3.3"
+    },
+    {
+      "name": "shared_preferences_platform_interface",
+      "rootUri": "file:///C:/Users/%E0%B8%AD%E0%B8%A0%E0%B8%B4%E0%B8%8A%E0%B8%B2%E0%B8%95%E0%B8%B4%20%E0%B8%81%E0%B8%B1%E0%B8%99%E0%B8%AA%E0%B8%B5%E0%B8%99%E0%B8%A7%E0%B8%A5/AppData/Local/Pub/Cache/hosted/pub.dev/shared_preferences_platform_interface-2.4.2",
+      "packageUri": "lib/",
+      "languageVersion": "3.9"
+    },
+    {
+      "name": "shared_preferences_web",
+      "rootUri": "file:///C:/Users/%E0%B8%AD%E0%B8%A0%E0%B8%B4%E0%B8%8A%E0%B8%B2%E0%B8%95%E0%B8%B4%20%E0%B8%81%E0%B8%B1%E0%B8%99%E0%B8%AA%E0%B8%B5%E0%B8%99%E0%B8%A7%E0%B8%A5/AppData/Local/Pub/Cache/hosted/pub.dev/shared_preferences_web-2.4.3",
+      "packageUri": "lib/",
+      "languageVersion": "3.4"
+    },
+    {
+      "name": "shared_preferences_windows",
+      "rootUri": "file:///C:/Users/%E0%B8%AD%E0%B8%A0%E0%B8%B4%E0%B8%8A%E0%B8%B2%E0%B8%95%E0%B8%B4%20%E0%B8%81%E0%B8%B1%E0%B8%99%E0%B8%AA%E0%B8%B5%E0%B8%99%E0%B8%A7%E0%B8%A5/AppData/Local/Pub/Cache/hosted/pub.dev/shared_preferences_windows-2.4.1",
+      "packageUri": "lib/",
+      "languageVersion": "3.3"
     },
     {
       "name": "sky_engine",
