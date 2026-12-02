@@ -581,6 +581,303 @@ def seed_field_suggestions():
     print(f"Seeded {len(suggestions)} field suggestions for autocomplete.")
 
 
+def seed_attendance_memo_form():
+    cat = FormCategory.objects.get(code='ADMIN')
+
+    fields_schema = [
+        {'name': 'requester_name', 'label': 'ข้าพเจ้า (ชื่อ-สกุล)', 'type': 'text', 'required': True, 'order': 1, 'group': 'ข้อมูลผู้เสนอ'},
+        {'name': 'requester_position', 'label': 'ตำแหน่ง', 'type': 'text', 'required': True, 'order': 2, 'group': 'ข้อมูลผู้เสนอ'},
+        {'name': 'requester_department', 'label': 'กลุ่มงาน / ส่วนงาน', 'type': 'text', 'required': False, 'order': 3, 'group': 'ข้อมูลผู้เสนอ'},
+        {'name': 'request_date', 'label': 'วันที่บันทึกข้อความ', 'type': 'date', 'required': True, 'order': 4, 'group': 'ข้อมูลผู้เสนอ'},
+        {
+            'name': 'reason_type',
+            'label': 'เหตุผลกรณีสแกนลายมือชื่อ',
+            'type': 'select',
+            'options': [
+                'ลืมสแกนเวลามาปฏิบัติราชการ',
+                'ลืมสแกนเวลากลับจากปฏิบัติราชการ',
+                'สแกนเวลาเข้าปฏิบัติราชการแล้วไม่ปรากฏในระบบ',
+                'สแกนเวลากลับจากปฏิบัติราชการแล้วไม่ปรากฏในระบบ',
+                'มาสแกนฯ ครึ่งวัน',
+                'อื่น ๆ',
+            ],
+            'required': True,
+            'default_value': 'ลืมสแกนเวลามาปฏิบัติราชการ',
+            'order': 5,
+            'group': 'รายละเอียดการลงเวลา',
+        },
+        {'name': 'incident_date', 'label': 'เมื่อวันที่ (วันที่เกิดเหตุ)', 'type': 'date', 'required': True, 'order': 6, 'group': 'รายละเอียดการลงเวลา'},
+        {
+            'name': 'half_day_period',
+            'label': 'ช่วงเวลา (เฉพาะกรณีมาสแกนฯ ครึ่งวัน)',
+            'type': 'select',
+            'options': ['-', 'เช้า', 'บ่าย'],
+            'required': False,
+            'default_value': '-',
+            'order': 7,
+            'group': 'รายละเอียดการลงเวลา',
+        },
+        {'name': 'reason_other', 'label': 'รายละเอียดเพิ่มเติม / เหตุผลกรณีอื่น ๆ', 'type': 'multiline', 'required': False, 'order': 8, 'group': 'รายละเอียดการลงเวลา'},
+        {'name': 'witness_1_id', 'label': 'พยานคนที่ 1 (รับทราบในระบบ)', 'type': 'user_select', 'required': True, 'order': 9, 'group': 'พยานรับรอง (2 คน)'},
+        {'name': 'witness_2_id', 'label': 'พยานคนที่ 2 (รับทราบในระบบ)', 'type': 'user_select', 'required': True, 'order': 10, 'group': 'พยานรับรอง (2 คน)'},
+    ]
+
+    # โครงสร้างบันทึกข้อความมาตรฐาน GDMS (ตราครุฑ + หัวเรื่องบันทึกข้อความ + เหตุผล + พยาน 2 คน + คำสั่ง ผอ.)
+    studio_elements = [
+        {
+            'id': 'att_garuda',
+            'key': 'garuda',
+            'label': 'ตราครุฑ',
+            'type': 'image',
+            'field_type': 'image',
+            'image_source': 'garuda',
+            'page': 1,
+            'x': 18.0, 'y': 14.0, 'w': 24.0, 'h': 24.0,
+            'x_mm': 18.0, 'y_mm': 14.0, 'width_mm': 24.0, 'height_mm': 24.0,
+            'text': '', 'default_value': '', 'font_size': 16.0, 'bold': False, 'align': 'center',
+        },
+        {
+            'id': 'att_title',
+            'key': 'title',
+            'label': 'หัวเรื่อง บันทึกข้อความ',
+            'type': 'static_text',
+            'field_type': 'static_text',
+            'page': 1,
+            'x': 75.0, 'y': 20.0, 'w': 80.0, 'h': 12.0,
+            'x_mm': 75.0, 'y_mm': 20.0, 'width_mm': 80.0, 'height_mm': 12.0,
+            'text': 'บันทึกข้อความ',
+            'default_value': 'บันทึกข้อความ',
+            'font_size': 29.0, 'bold': True, 'font_bold': True, 'align': 'left',
+        },
+        {
+            'id': 'att_gov_unit',
+            'key': 'government_unit',
+            'label': 'ส่วนราชการ',
+            'type': 'paragraph_template',
+            'field_type': 'paragraph_template',
+            'page': 1,
+            'x': 18.0, 'y': 40.0, 'w': 174.0, 'h': 7.5,
+            'x_mm': 18.0, 'y_mm': 40.0, 'width_mm': 174.0, 'height_mm': 7.5,
+            'text': '**ส่วนราชการ**   สำนักงานประจำศาลแขวงเชียงดาว',
+            'default_value': '**ส่วนราชการ**   สำนักงานประจำศาลแขวงเชียงดาว',
+            'font_size': 16.0, 'bold': False, 'align': 'left',
+        },
+        {
+            'id': 'att_memo_no',
+            'key': 'memo_no',
+            'label': 'ที่',
+            'type': 'paragraph_template',
+            'field_type': 'paragraph_template',
+            'page': 1,
+            'x': 18.0, 'y': 47.5, 'w': 95.0, 'h': 7.5,
+            'x_mm': 18.0, 'y_mm': 47.5, 'width_mm': 95.0, 'height_mm': 7.5,
+            'text': '**ที่**   {{submission_no}}',
+            'default_value': '**ที่**   {{submission_no}}',
+            'font_size': 16.0, 'bold': False, 'align': 'left',
+        },
+        {
+            'id': 'att_date',
+            'key': 'request_date',
+            'label': 'วันที่',
+            'type': 'paragraph_template',
+            'field_type': 'paragraph_template',
+            'page': 1,
+            'x': 115.0, 'y': 47.5, 'w': 77.0, 'h': 7.5,
+            'x_mm': 115.0, 'y_mm': 47.5, 'width_mm': 77.0, 'height_mm': 7.5,
+            'text': '**วันที่**   {{request_date}}',
+            'default_value': '**วันที่**   {{request_date}}',
+            'font_size': 16.0, 'bold': False, 'align': 'left',
+        },
+        {
+            'id': 'att_subject',
+            'key': 'subject',
+            'label': 'เรื่อง',
+            'type': 'paragraph_template',
+            'field_type': 'paragraph_template',
+            'page': 1,
+            'x': 18.0, 'y': 55.0, 'w': 174.0, 'h': 7.5,
+            'x_mm': 18.0, 'y_mm': 55.0, 'width_mm': 174.0, 'height_mm': 7.5,
+            'text': '**เรื่อง**   ชี้แจงกรณีสแกนลายมือชื่อ',
+            'default_value': '**เรื่อง**   ชี้แจงกรณีสแกนลายมือชื่อ',
+            'font_size': 16.0, 'bold': False, 'align': 'left',
+        },
+        {
+            'id': 'att_sep_line',
+            'key': 'separator_line',
+            'label': 'เส้นคั่นหัวกระดาษ',
+            'type': 'line',
+            'field_type': 'line',
+            'page': 1,
+            'x': 18.0, 'y': 63.0, 'w': 174.0, 'h': 1.0,
+            'x_mm': 18.0, 'y_mm': 63.0, 'width_mm': 174.0, 'height_mm': 1.0,
+            'text': '', 'default_value': '', 'font_size': 12.0, 'bold': False, 'align': 'left',
+        },
+        {
+            'id': 'att_to',
+            'key': 'to_person',
+            'label': 'เรียน',
+            'type': 'paragraph_template',
+            'field_type': 'paragraph_template',
+            'page': 1,
+            'x': 18.0, 'y': 66.5, 'w': 174.0, 'h': 7.5,
+            'x_mm': 18.0, 'y_mm': 66.5, 'width_mm': 174.0, 'height_mm': 7.5,
+            'text': '**เรียน**   ผู้อำนวยการสำนักงานประจำศาลแขวงเชียงดาว',
+            'default_value': '**เรียน**   ผู้อำนวยการสำนักงานประจำศาลแขวงเชียงดาว',
+            'font_size': 16.0, 'bold': False, 'align': 'left',
+        },
+        {
+            'id': 'att_intro',
+            'key': 'intro_paragraph',
+            'label': 'เนื้อความนำ',
+            'type': 'paragraph_template',
+            'field_type': 'paragraph_template',
+            'page': 1,
+            'x': 18.0, 'y': 75.5, 'w': 174.0, 'h': 16.0,
+            'x_mm': 18.0, 'y_mm': 75.5, 'width_mm': 174.0, 'height_mm': 16.0,
+            'indent_mm': 22.0, 'first_line_indent_mm': 22.0,
+            'text': 'ข้าพเจ้า **{{requester_name}}** ตำแหน่ง {{requester_position}} {{requester_department}} สำนักงานประจำศาลแขวงเชียงดาว ขอเสนอบันทึกข้อความกรณีสแกนลายมือชื่อ เนื่องจาก',
+            'default_value': 'ข้าพเจ้า **{{requester_name}}** ตำแหน่ง {{requester_position}} {{requester_department}} สำนักงานประจำศาลแขวงเชียงดาว ขอเสนอบันทึกข้อความกรณีสแกนลายมือชื่อ เนื่องจาก',
+            'font_size': 16.0, 'bold': False, 'align': 'left',
+        },
+        {
+            'id': 'att_reasons',
+            'key': 'reasons_block',
+            'label': 'รายการเหตุผลการสแกนลายมือชื่อ',
+            'type': 'paragraph_template',
+            'field_type': 'paragraph_template',
+            'page': 1,
+            'x': 24.0, 'y': 92.5, 'w': 168.0, 'h': 48.0,
+            'x_mm': 24.0, 'y_mm': 92.5, 'width_mm': 168.0, 'height_mm': 48.0,
+            'text': (
+                '{{cb_r1}} ลืมสแกนเวลามาปฏิบัติราชการ   เมื่อวันที่  {{r1_date}}\n'
+                '{{cb_r2}} ลืมสแกนเวลากลับจากปฏิบัติราชการ   เมื่อวันที่  {{r2_date}}\n'
+                '{{cb_r3}} สแกนเวลาเข้าปฏิบัติราชการแล้วไม่ปรากฏในระบบ   เมื่อวันที่  {{r3_date}}\n'
+                '{{cb_r4}} สแกนเวลากลับจากปฏิบัติราชการแล้วไม่ปรากฏในระบบ   เมื่อวันที่  {{r4_date}}\n'
+                '{{cb_r5}} มาสแกนฯ ครึ่งวัน   {{cb_morning}} เช้า     {{cb_afternoon}} บ่าย   (วันที่ {{r5_date}})\n'
+                '{{cb_r6}} อื่น ๆ  {{reason_other_line}}'
+            ),
+            'default_value': (
+                '{{cb_r1}} ลืมสแกนเวลามาปฏิบัติราชการ   เมื่อวันที่  {{r1_date}}\n'
+                '{{cb_r2}} ลืมสแกนเวลากลับจากปฏิบัติราชการ   เมื่อวันที่  {{r2_date}}\n'
+                '{{cb_r3}} สแกนเวลาเข้าปฏิบัติราชการแล้วไม่ปรากฏในระบบ   เมื่อวันที่  {{r3_date}}\n'
+                '{{cb_r4}} สแกนเวลากลับจากปฏิบัติราชการแล้วไม่ปรากฏในระบบ   เมื่อวันที่  {{r4_date}}\n'
+                '{{cb_r5}} มาสแกนฯ ครึ่งวัน   {{cb_morning}} เช้า     {{cb_afternoon}} บ่าย   (วันที่ {{r5_date}})\n'
+                '{{cb_r6}} อื่น ๆ  {{reason_other_line}}'
+            ),
+            'font_size': 15.5, 'bold': False, 'align': 'left', 'line_height': 1.25,
+        },
+        {
+            'id': 'att_closing',
+            'key': 'closing_text',
+            'label': 'ข้อความลงท้าย',
+            'type': 'static_text',
+            'field_type': 'static_text',
+            'page': 1,
+            'x': 18.0, 'y': 142.0, 'w': 174.0, 'h': 8.0,
+            'x_mm': 18.0, 'y_mm': 142.0, 'width_mm': 174.0, 'height_mm': 8.0,
+            'indent_mm': 22.0, 'first_line_indent_mm': 22.0,
+            'text': 'จึงเรียนมาเพื่อโปรดพิจารณาอนุญาต',
+            'default_value': 'จึงเรียนมาเพื่อโปรดพิจารณาอนุญาต',
+            'font_size': 16.0, 'bold': False, 'align': 'left',
+        },
+        {
+            'id': 'att_req_sig',
+            'key': 'requester_sig',
+            'label': 'ลงชื่อผู้เสนอ',
+            'type': 'paragraph_template',
+            'field_type': 'paragraph_template',
+            'page': 1,
+            'x': 92.0, 'y': 153.0, 'w': 98.0, 'h': 18.0,
+            'x_mm': 92.0, 'y_mm': 153.0, 'width_mm': 98.0, 'height_mm': 18.0,
+            'text': '.......................................................... ลงชื่อ\n( {{requester_name}} )\n{{requester_position}}',
+            'default_value': '.......................................................... ลงชื่อ\n( {{requester_name}} )\n{{requester_position}}',
+            'font_size': 15.0, 'bold': False, 'align': 'center',
+        },
+        {
+            'id': 'att_witness_1_sig',
+            'key': 'witness_1_sig',
+            'label': 'ลงชื่อพยานคนที่ 1',
+            'type': 'paragraph_template',
+            'field_type': 'paragraph_template',
+            'page': 1,
+            'x': 92.0, 'y': 176.0, 'w': 98.0, 'h': 18.0,
+            'x_mm': 92.0, 'y_mm': 176.0, 'width_mm': 98.0, 'height_mm': 18.0,
+            'text': '.......................................................... พยาน\n( {{witness_1_name}} )\n{{witness_1_ack_note}}',
+            'default_value': '.......................................................... พยาน\n( {{witness_1_name}} )\n{{witness_1_ack_note}}',
+            'font_size': 15.0, 'bold': False, 'align': 'center',
+        },
+        {
+            'id': 'att_witness_2_sig',
+            'key': 'witness_2_sig',
+            'label': 'ลงชื่อพยานคนที่ 2',
+            'type': 'paragraph_template',
+            'field_type': 'paragraph_template',
+            'page': 1,
+            'x': 92.0, 'y': 199.0, 'w': 98.0, 'h': 18.0,
+            'x_mm': 92.0, 'y_mm': 199.0, 'width_mm': 98.0, 'height_mm': 18.0,
+            'text': '.......................................................... พยาน\n( {{witness_2_name}} )\n{{witness_2_ack_note}}',
+            'default_value': '.......................................................... พยาน\n( {{witness_2_name}} )\n{{witness_2_ack_note}}',
+            'font_size': 15.0, 'bold': False, 'align': 'center',
+        },
+        {
+            'id': 'att_sep_line_2',
+            'key': 'separator_line_2',
+            'label': 'เส้นคั่นคำสั่งผู้อำนวยการ',
+            'type': 'line',
+            'field_type': 'line',
+            'page': 1,
+            'x': 18.0, 'y': 222.0, 'w': 174.0, 'h': 1.0,
+            'x_mm': 18.0, 'y_mm': 222.0, 'width_mm': 174.0, 'height_mm': 1.0,
+            'text': '', 'default_value': '', 'font_size': 12.0, 'bold': False, 'align': 'left',
+        },
+        {
+            'id': 'att_dir_order',
+            'key': 'director_order',
+            'label': 'คำสั่งผู้อำนวยการฯ',
+            'type': 'paragraph_template',
+            'field_type': 'paragraph_template',
+            'page': 1,
+            'x': 70.0, 'y': 226.0, 'w': 120.0, 'h': 48.0,
+            'x_mm': 70.0, 'y_mm': 226.0, 'width_mm': 120.0, 'height_mm': 48.0,
+            'text': '{{director_order_text}}\n\n(ลงชื่อ)..........................................................\n( {{director_name}} )\n{{director_position}}',
+            'default_value': '{{director_order_text}}\n\n(ลงชื่อ)..........................................................\n( {{director_name}} )\n{{director_position}}',
+            'font_size': 15.0, 'bold': False, 'align': 'center',
+        },
+    ]
+
+    layout_json = {
+        'width_mm': 210.0,
+        'height_mm': 297.0,
+        'orientation': 'portrait',
+        'show_print_footer': True,
+        'show_page_numbers': True,
+        'margins': {'left': 18.0, 'right': 18.0, 'top': 14.0, 'bottom': 14.0},
+        'elements_schema': studio_elements,
+        'elements': studio_elements,
+    }
+
+    form_type, created = FormType.objects.update_or_create(
+        code='ATTENDANCE_MEMO',
+        defaults={
+            'name': 'บันทึกข้อความชี้แจงกรณีสแกนลายมือชื่อ (ลงเวลาปฏิบัติราชการ)',
+            'category': cat,
+            'description': 'แบบฟอร์มบันทึกข้อความเสนอผู้อำนวยการฯ กรณีลืมสแกนเวลาเข้า-ออก หรือไม่ปรากฏในระบบ พร้อมพยานรับทราบ 2 คน และแจ้งเตือนผ่าน Court Mailbox',
+            'paper_preset': 'A4',
+            'width_mm': 210.0,
+            'height_mm': 297.0,
+            'orientation': 'portrait',
+            'fields_schema': fields_schema,
+            'layout_json': layout_json,
+            'requires_approval': True,
+            'requires_witnesses': True,
+            'is_vehicle_form': False,
+            'sort_order': 2,
+            'is_active': True,
+        }
+    )
+    print(f"[{'Created' if created else 'Updated'}] FormType: {form_type.name}")
+
+
 if __name__ == '__main__':
     print("Starting eForms seed...")
     seed_categories()
@@ -588,5 +885,6 @@ if __name__ == '__main__':
     seed_vehicles()
     seed_drivers()
     seed_vehicle_request_form()
+    seed_attendance_memo_form()
     seed_field_suggestions()
     print("eForms seed finished successfully!")

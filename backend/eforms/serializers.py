@@ -26,7 +26,7 @@ class FormTypeListSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'code', 'name', 'category', 'category_name', 'category_code',
             'description', 'paper_preset', 'width_mm', 'height_mm', 'orientation',
-            'requires_approval', 'is_vehicle_form', 'sort_order', 'is_active',
+            'requires_approval', 'requires_witnesses', 'is_vehicle_form', 'sort_order', 'is_active',
             'created_at', 'updated_at'
         ]
 
@@ -39,7 +39,7 @@ class FormTypeDetailSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'code', 'name', 'category', 'category_name', 'description',
             'paper_preset', 'width_mm', 'height_mm', 'orientation',
-            'fields_schema', 'layout_json', 'requires_approval', 'is_vehicle_form',
+            'fields_schema', 'layout_json', 'requires_approval', 'requires_witnesses', 'is_vehicle_form',
             'sort_order', 'is_active', 'created_at', 'updated_at'
         ]
 
@@ -122,40 +122,66 @@ class FuelLogSerializer(serializers.ModelSerializer):
 class FormSubmissionListSerializer(serializers.ModelSerializer):
     form_type_name = serializers.CharField(source='form_type.name', read_only=True)
     form_type_code = serializers.CharField(source='form_type.code', read_only=True)
+    is_vehicle_form = serializers.BooleanField(source='form_type.is_vehicle_form', read_only=True)
+    requires_witnesses = serializers.BooleanField(source='form_type.requires_witnesses', read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     assigned_vehicle_plate = serializers.CharField(source='vehicle.license_plate', read_only=True)
     assigned_driver_name = serializers.CharField(source='driver.full_name', read_only=True)
+    witness_1_approved = serializers.SerializerMethodField()
+    witness_2_approved = serializers.SerializerMethodField()
 
     class Meta:
         model = FormSubmission
         fields = [
             'id', 'submission_no', 'form_type', 'form_type_name', 'form_type_code',
+            'is_vehicle_form', 'requires_witnesses',
             'requester_name', 'requester_position', 'requester_department',
             'status', 'status_display', 'is_out_of_jurisdiction',
             'vehicle', 'assigned_vehicle_plate', 'driver', 'assigned_driver_name',
+            'witness_1', 'witness_1_name', 'witness_1_approved',
+            'witness_2', 'witness_2_name', 'witness_2_approved',
             'departure_time', 'return_time', 'destination_summary',
             'purpose_summary', 'passenger_count', 'created_at'
         ]
+
+    def get_witness_1_approved(self, obj):
+        return obj.approvals.filter(step='WITNESS_1', status='APPROVED').exists()
+
+    def get_witness_2_approved(self, obj):
+        return obj.approvals.filter(step='WITNESS_2', status='APPROVED').exists()
 
 
 class FormSubmissionDetailSerializer(serializers.ModelSerializer):
     form_type_name = serializers.CharField(source='form_type.name', read_only=True)
     form_type_code = serializers.CharField(source='form_type.code', read_only=True)
+    is_vehicle_form = serializers.BooleanField(source='form_type.is_vehicle_form', read_only=True)
+    requires_witnesses = serializers.BooleanField(source='form_type.requires_witnesses', read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     approvals = FormApprovalSerializer(many=True, read_only=True)
     trip = VehicleTripSerializer(read_only=True)
     assigned_vehicle_plate = serializers.CharField(source='vehicle.license_plate', read_only=True)
     assigned_driver_name = serializers.CharField(source='driver.full_name', read_only=True)
+    witness_1_approved = serializers.SerializerMethodField()
+    witness_2_approved = serializers.SerializerMethodField()
 
     class Meta:
         model = FormSubmission
         fields = [
             'id', 'submission_no', 'form_type', 'form_type_name', 'form_type_code',
+            'is_vehicle_form', 'requires_witnesses',
             'requester', 'requester_username', 'requester_name', 'requester_position',
             'requester_department', 'values', 'status', 'status_display',
             'is_out_of_jurisdiction', 'vehicle', 'assigned_vehicle_plate',
             'vehicle_type', 'driver', 'assigned_driver_name',
+            'witness_1', 'witness_1_name', 'witness_1_approved',
+            'witness_2', 'witness_2_name', 'witness_2_approved',
             'departure_time', 'return_time', 'destination_summary',
             'purpose_summary', 'passenger_count', 'approvals', 'trip',
             'created_at', 'updated_at'
         ]
+
+    def get_witness_1_approved(self, obj):
+        return obj.approvals.filter(step='WITNESS_1', status='APPROVED').exists()
+
+    def get_witness_2_approved(self, obj):
+        return obj.approvals.filter(step='WITNESS_2', status='APPROVED').exists()

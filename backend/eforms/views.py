@@ -11,8 +11,105 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from django.contrib.auth import get_user_model
 from formstudio.authentication import FormStudioJWTAuthentication, check_is_form_admin
+from portal.models import PortalApp, UserAppPermission
+from portal.court_notify import send_portal_notification, resolve_portal_notification
 from court_shared_py import render_studio_pdf
+
+User = get_user_model()
+
+
+def _get_eform_portal_app_code() -> str:
+    try:
+        app = PortalApp.objects.filter(code__in=['court_form', 'court_form_local'], is_active=True).order_by('id').first()
+        if app:
+            return app.code
+    except Exception:
+        pass
+    return 'court_form_local'
+
+
+def _format_user_full_name(u) -> str:
+    if not u:
+        return ''
+    disp = getattr(u, 'display_name', '') or ''
+    if disp.strip():
+        return disp.strip()
+    title = getattr(u, 'title', '') or ''
+    first = getattr(u, 'first_name', '') or ''
+    last = getattr(u, 'last_name', '') or ''
+    full = f"{title}{first} {last}".strip()
+    return full or u.username
+
+
+def _get_director_user_ids() -> list[int]:
+    ids = set()
+    try:
+        # 1. จากตำแหน่งที่มีคำว่า "ผู้อำนวยการ"
+        for uid in User.objects.filter(is_active=True, position__icontains='ผู้อำนวยการ').values_list('id', flat=True):
+            ids.add(int(uid))
+        # 2. จากสิทธิ์ใน GDMS / Portal (app_role='director')
+        for uid in UserAppPermission.objects.filter(can_access=True, app_role__icontains='director').values_list('user_id', flat=True):
+            ids.add(int(uid))
+    except Exception:
+        pass
+    return list(ids)
+
+
+def _get_chief_judge_user_ids() -> list[int]:
+    ids = set()
+    try:
+        for uid in User.objects.filter(is_active=True, position__icontains='หัวหน้าศาล').values_list('id', flat=True):
+            ids.add(int(uid))
+        for uid in UserAppPermission.objects.filter(can_access=True, app_role__icontains='boss').values_list('user_id', flat=True):
+            ids.add(int(uid))
+    except Exception:
+        pass
+    return list(ids)
+
+
+def _send_eform_mailbox_notification(
+    *,
+    submission: 'FormSubmission',
+    user_ids: list[int],
+    subject: str,
+    body_text: str,
+    action_label: str,
+    ref_key: str,
+    dedupe_key: str,
+    priority: str = 'HIGH',
+    action_style: str = 'primary',
+    action_icon: str = 'assignment_turned_in',
+):
+    clean_ids = [int(uid) for uid in (user_ids or []) if uid]
+    if not clean_ids:
+        return
+    app_code = _get_eform_portal_app_code()
+    send_portal_notification(
+        app_code=app_code,
+        app_name='ระบบแบบฟอร์มราชการ (Court eForms)',
+        subject=subject,
+        body_text=body_text,
+        user_ids=clean_ids,
+        priority=priority,
+        category=f'eforms.{submission.form_type.code.lower()}',
+        ref_key=ref_key,
+        dedupe_key=dedupe_key,
+        actions=[
+            {
+                'label': action_label,
+                'icon': action_icon,
+                'style': action_style,
+                'app_code': app_code,
+                'next_path': f'/?tab=approvals&submission_id={submission.id}',
+                'action_params': {
+                    'submission_id': submission.id,
+                    'submission_no': submission.submission_no,
+                },
+            }
+        ],
+    )
 
 from .models import (
     FormCategory, FormType, FieldSuggestion,
@@ -261,11 +358,25 @@ class FormSubmissionViewSet(viewsets.ModelViewSet):
             requester_name = values['requester_name']
         if values.get('requester_position'):
             requester_position = values['requester_position']
+        if values.get('requester_department'):
+            requester_department = values['requester_department']
 
         # Determine out of jurisdiction flag
         is_out = bool(values.get('is_out_of_jurisdiction', False) or data.get('is_out_of_jurisdiction', False))
 
-        # Vehicle specific fields
+        # Witness 1 & Witness 2 (for Attendance Memo / forms requiring witnesses)
+        w1_id = data.get('witness_1') or values.get('witness_1_id')
+        w2_id = data.get('witness_2') or values.get('witness_2_id')
+        w1_user = User.objects.filter(pk=int(w1_id)).first() if w1_id and str(w1_id).isdigit() else None
+        w2_user = User.objects.filter(pk=int(w2_id)).first() if w2_id and str(w2_id).isdigit() else None
+        w1_name = _format_user_full_name(w1_user) or str(values.get('witness_1_name') or '')
+        w2_name = _format_user_full_name(w2_user) or str(values.get('witness_2_name') or '')
+        if w1_name:
+            values['witness_1_name'] = w1_name
+        if w2_name:
+            values['witness_2_name'] = w2_name
+
+        # Vehicle or Attendance summary fields
         dest_1 = values.get('destination_1', '')
         dest_2 = values.get('destination_2', '')
         dest_3 = values.get('destination_3', '')
@@ -278,6 +389,21 @@ class FormSubmissionViewSet(viewsets.ModelViewSet):
         purp_list = [p for p in [purp_1, purp_2, purp_3] if p]
         purp_summary = ', '.join(purp_list)
 
+        if form_type.code == 'ATTENDANCE_MEMO' or values.get('reason_type'):
+            r_type = str(values.get('reason_type') or '').strip()
+            inc_date = str(values.get('incident_date') or '').strip()
+            half_p = str(values.get('half_day_period') or '').strip()
+            r_other = str(values.get('reason_other') or '').strip()
+            parts = [r_type]
+            if half_p and half_p != '-' and 'ครึ่งวัน' in r_type:
+                parts.append(f"({half_p})")
+            if inc_date:
+                parts.append(f"เมื่อวันที่ {inc_date}")
+            if r_other:
+                parts.append(f"- {r_other}")
+            purp_summary = ' '.join(p for p in parts if p)
+            dest_summary = f"พยาน: {w1_name or '-'}, {w2_name or '-'}"
+
         try:
             p_count = int(values.get('passenger_count', 1))
         except (ValueError, TypeError):
@@ -287,7 +413,14 @@ class FormSubmissionViewSet(viewsets.ModelViewSet):
         record_field_suggestions(form_type.code, values)
 
         submit_now = data.get('submit_now', True)
-        initial_status = 'PENDING_DIRECTOR' if (submit_now and form_type.requires_approval) else ('APPROVED' if not form_type.requires_approval else 'DRAFT')
+        if not submit_now:
+            initial_status = 'DRAFT'
+        elif form_type.requires_witnesses:
+            initial_status = 'PENDING_WITNESSES'
+        elif form_type.requires_approval:
+            initial_status = 'PENDING_DIRECTOR'
+        else:
+            initial_status = 'APPROVED'
 
         submission = FormSubmission.objects.create(
             submission_no=submission_no,
@@ -303,7 +436,52 @@ class FormSubmissionViewSet(viewsets.ModelViewSet):
             destination_summary=dest_summary,
             purpose_summary=purp_summary,
             passenger_count=p_count,
+            witness_1=w1_user,
+            witness_1_name=w1_name,
+            witness_2=w2_user,
+            witness_2_name=w2_name,
         )
+
+        # ส่งข้อความแจ้งเตือนเข้า Court Mailbox พร้อม Hot Link
+        if initial_status == 'PENDING_WITNESSES':
+            for slot_no, w_user in ((1, w1_user), (2, w2_user)):
+                if w_user:
+                    _send_eform_mailbox_notification(
+                        submission=submission,
+                        user_ids=[w_user.id],
+                        subject=f"[ขอเชิญรับทราบเป็นพยาน] {form_type.name} - {requester_name}",
+                        body_text=(
+                            f"เรียน {_format_user_full_name(w_user)}\n"
+                            f"{requester_name} ({requester_position}) ได้ยื่น{form_type.name}\n"
+                            f"เลขที่คำขอ: {submission_no}\n"
+                            f"รายละเอียด: {purp_summary or '-'}\n"
+                            f"และระบุชื่อท่านเป็นพยานคนที่ {slot_no}\n\n"
+                            f"กรุณาคลิกปุ่มด้านล่างเพื่อเปิดหน้ายืนยันรับทราบเป็นพยานในระบบได้ทันที"
+                        ),
+                        action_label=f'เปิดหน้ายืนยันรับทราบเป็นพยานคนที่ {slot_no}',
+                        ref_key=f'eform_witness:{submission.id}:{slot_no}',
+                        dedupe_key=f'eform-witness-{submission.id}-{slot_no}',
+                        action_icon='how_to_reg',
+                    )
+        elif initial_status == 'PENDING_DIRECTOR':
+            dir_ids = _get_director_user_ids()
+            if dir_ids:
+                _send_eform_mailbox_notification(
+                    submission=submission,
+                    user_ids=dir_ids,
+                    subject=f"[รอ ผอ. พิจารณา] {form_type.name} - {requester_name}",
+                    body_text=(
+                        f"มีคำขอรอการพิจารณาจากผู้อำนวยการฯ\n"
+                        f"เลขที่คำขอ: {submission_no}\n"
+                        f"ผู้ขอ: {requester_name} ({requester_position})\n"
+                        f"รายละเอียด: {purp_summary or dest_summary or '-'}\n\n"
+                        f"คลิกปุ่มด้านล่างเพื่อเปิดหน้าพิจารณาสั่งการได้ทันที"
+                    ),
+                    action_label='เปิดหน้าพิจารณาอนุมัติ (ผอ.)',
+                    ref_key=f'eform_director:{submission.id}',
+                    dedupe_key=f'eform-director-{submission.id}',
+                    action_icon='assignment_turned_in',
+                )
 
         serializer = FormSubmissionDetailSerializer(submission)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
@@ -331,15 +509,98 @@ class FormSubmissionViewSet(viewsets.ModelViewSet):
 
         with transaction.atomic():
             if action_name == 'submit':
-                submission.status = 'PENDING_DIRECTOR'
+                submission.status = 'PENDING_WITNESSES' if submission.form_type.requires_witnesses else 'PENDING_DIRECTOR'
                 submission.save(update_fields=['status', 'updated_at'])
 
+            elif action_name == 'witness_acknowledge':
+                # พยานคนที่ 1 หรือ พยานคนที่ 2 กดรับทราบในระบบ
+                requested_slot = request.data.get('witness_slot')
+                slot = None
+                if requested_slot in (1, '1', 'WITNESS_1'):
+                    slot = 1
+                elif requested_slot in (2, '2', 'WITNESS_2'):
+                    slot = 2
+                elif user:
+                    if submission.witness_1_id == user.id and not submission.approvals.filter(step='WITNESS_1', status='APPROVED').exists():
+                        slot = 1
+                    elif submission.witness_2_id == user.id and not submission.approvals.filter(step='WITNESS_2', status='APPROVED').exists():
+                        slot = 2
+
+                if slot not in (1, 2):
+                    # Admin fallback: pick first unapproved witness slot
+                    if not submission.approvals.filter(step='WITNESS_1', status='APPROVED').exists():
+                        slot = 1
+                    elif not submission.approvals.filter(step='WITNESS_2', status='APPROVED').exists():
+                        slot = 2
+                    else:
+                        return Response({'error': 'พยานทั้ง 2 คนได้รับทราบครบถ้วนแล้ว'}, status=status.HTTP_400_BAD_REQUEST)
+
+                step_code = f'WITNESS_{slot}'
+                w_name = (
+                    (submission.witness_1_name if slot == 1 else submission.witness_2_name)
+                    or request.data.get('approver_name')
+                    or approver_name
+                )
+                FormApproval.objects.update_or_create(
+                    submission=submission,
+                    step=step_code,
+                    defaults={
+                        'approver': user,
+                        'approver_username': user.username if user else '',
+                        'approver_name': w_name,
+                        'approver_position': request.data.get('approver_position') or approver_position or f'พยานคนที่ {slot}',
+                        'approver_role': step_code,
+                        'status': 'APPROVED',
+                        'comment': comment or 'รับทราบและยืนยันข้อเท็จจริงในฐานะพยาน',
+                        'action_at': now,
+                    }
+                )
+                app_code = _get_eform_portal_app_code()
+                resolve_portal_notification(
+                    app_code=app_code,
+                    ref_key=f'eform_witness:{submission.id}:{slot}',
+                    resolved_by_text=f'พยานคนที่ {slot} ({w_name}) รับทราบแล้ว',
+                )
+
+                # ตรวจสอบว่าพยานรับทราบครบทั้ง 2 คนแล้วหรือยัง
+                w1_ok = submission.approvals.filter(step='WITNESS_1', status='APPROVED').exists()
+                w2_ok = submission.approvals.filter(step='WITNESS_2', status='APPROVED').exists()
+                if w1_ok and w2_ok:
+                    submission.status = 'PENDING_DIRECTOR'
+                    submission.save(update_fields=['status', 'updated_at'])
+                    dir_ids = _get_director_user_ids()
+                    if dir_ids:
+                        _send_eform_mailbox_notification(
+                            submission=submission,
+                            user_ids=dir_ids,
+                            subject=f"[พยานรับทราบครบ 2 คนแล้ว - รอ ผอ. พิจารณา] {submission.form_type.name} - {submission.requester_name}",
+                            body_text=(
+                                f"บันทึกข้อความผ่านการรับทราบจากพยานครบทั้ง 2 คนแล้ว และส่งเสนอต่อผู้อำนวยการฯ\n"
+                                f"เลขที่คำขอ: {submission.submission_no}\n"
+                                f"ผู้เสนอ: {submission.requester_name} ({submission.requester_position})\n"
+                                f"รายละเอียด: {submission.purpose_summary or '-'}\n"
+                                f"พยาน 1: {submission.witness_1_name or '-'} (รับทราบแล้ว)\n"
+                                f"พยาน 2: {submission.witness_2_name or '-'} (รับทราบแล้ว)\n\n"
+                                f"คลิกปุ่มด้านล่างเพื่อเปิดหน้าพิจารณาสั่งการและพิมพ์เอกสารได้ทันที"
+                            ),
+                            action_label='เปิดหน้าพิจารณาอนุมัติ (ผู้อำนวยการฯ)',
+                            ref_key=f'eform_director:{submission.id}',
+                            dedupe_key=f'eform-director-{submission.id}',
+                            action_icon='assignment_turned_in',
+                        )
+
             elif action_name == 'director_approve':
-                # ผอ. สั่งการจัดรถและพนักงานขับรถ
+                # ผอ. สั่งการจัดรถและพนักงานขับรถ (เฉพาะแบบขอใช้รถ) หรือพิจารณาสั่งการบันทึกข้อความ
                 if assigned_vehicle_id:
                     submission.vehicle_id = assigned_vehicle_id
                 if assigned_driver_id:
                     submission.driver_id = assigned_driver_id
+
+                default_dir_comment = (
+                    'เห็นควรจัดรถตามเสนอ'
+                    if submission.form_type.is_vehicle_form
+                    else 'ทราบ\nให้เพิ่มรายงานและหมายเหตุในระบบฯ'
+                )
 
                 # บันทึกประวัติการอนุมัติของ ผอ.
                 FormApproval.objects.create(
@@ -348,22 +609,45 @@ class FormSubmissionViewSet(viewsets.ModelViewSet):
                     approver=user,
                     approver_username=user.username if user else '',
                     approver_name=request.data.get('approver_name') or approver_name,
-                    approver_position=request.data.get('approver_position') or approver_position or 'ผู้อำนวยการฯ',
+                    approver_position=request.data.get('approver_position') or approver_position or 'ผู้อำนวยการสำนักงานประจำศาลแขวงเชียงดาว',
                     approver_role='DIRECTOR',
                     status='APPROVED',
-                    comment=comment or 'เห็นควรจัดรถตามเสนอ',
+                    comment=comment or default_dir_comment,
                     assigned_vehicle_id=submission.vehicle_id,
                     assigned_driver_id=submission.driver_id,
                     action_at=now,
                 )
 
+                app_code = _get_eform_portal_app_code()
+                resolve_portal_notification(
+                    app_code=app_code,
+                    ref_key=f'eform_director:{submission.id}',
+                    resolved_by_text=f'ผู้อำนวยการฯ ({approver_name}) พิจารณาสั่งการแล้ว',
+                )
+
                 if submission.is_out_of_jurisdiction:
                     # นอกเขตอำนาจศาล -> เสนอต่อผู้พิพากษาหัวหน้าศาล
                     submission.status = 'PENDING_CHIEF'
+                    chief_ids = _get_chief_judge_user_ids()
+                    if chief_ids:
+                        _send_eform_mailbox_notification(
+                            submission=submission,
+                            user_ids=chief_ids,
+                            subject=f"[รอหัวหน้าศาลอนุมัติ] {submission.form_type.name} - {submission.requester_name}",
+                            body_text=(
+                                f"ผู้อำนวยการฯ พิจารณาเห็นชอบแล้ว ขอเสนอผู้พิพากษาหัวหน้าศาลสั่งการ\n"
+                                f"เลขที่คำขอ: {submission.submission_no}\n"
+                                f"ผู้ขอ: {submission.requester_name}\n"
+                                f"รายละเอียด: {submission.purpose_summary or submission.destination_summary or '-'}"
+                            ),
+                            action_label='เปิดหน้าพิจารณาอนุมัติ (หัวหน้าศาล)',
+                            ref_key=f'eform_chief:{submission.id}',
+                            dedupe_key=f'eform-chief-{submission.id}',
+                            action_icon='gavel',
+                        )
                 else:
-                    # ในเขตอำนาจศาล -> จบการอนุมัติที่ ผอ.
+                    # ในเขตอำนาจศาล หรือ บันทึกข้อความลงเวลา -> จบการอนุมัติที่ ผอ.
                     submission.status = 'APPROVED'
-                    # สร้าง VehicleTrip เตรียมไว้บันทึกไมล์
                     if submission.vehicle:
                         VehicleTrip.objects.get_or_create(
                             submission=submission,
@@ -373,6 +657,24 @@ class FormSubmissionViewSet(viewsets.ModelViewSet):
                                 'start_mileage': submission.vehicle.current_mileage,
                                 'route_summary': submission.destination_summary,
                             }
+                        )
+                    if submission.requester_id:
+                        _send_eform_mailbox_notification(
+                            submission=submission,
+                            user_ids=[submission.requester_id],
+                            subject=f"[อนุมัติเรียบร้อย] {submission.form_type.name} ({submission.submission_no})",
+                            body_text=(
+                                f"คำขอของท่านได้รับการอนุมัติจากผู้อำนวยการฯ เรียบร้อยแล้ว\n"
+                                f"เลขที่คำขอ: {submission.submission_no}\n"
+                                f"คำสั่ง: {comment or default_dir_comment}\n\n"
+                                f"คลิกปุ่มด้านล่างเพื่อเปิดดูและพิมพ์เอกสาร PDF"
+                            ),
+                            action_label='เปิดดูและพิมพ์เอกสาร (PDF)',
+                            ref_key=f'eform_approved:{submission.id}',
+                            dedupe_key=f'eform-approved-{submission.id}',
+                            priority='NORMAL',
+                            action_style='success',
+                            action_icon='print',
                         )
                 submission.save()
 
@@ -404,6 +706,29 @@ class FormSubmissionViewSet(viewsets.ModelViewSet):
                         }
                     )
                 submission.save()
+                app_code = _get_eform_portal_app_code()
+                resolve_portal_notification(
+                    app_code=app_code,
+                    ref_key=f'eform_chief:{submission.id}',
+                    resolved_by_text=f'ผู้พิพากษาหัวหน้าศาล ({approver_name}) อนุญาตแล้ว',
+                )
+                if submission.requester_id:
+                    _send_eform_mailbox_notification(
+                        submission=submission,
+                        user_ids=[submission.requester_id],
+                        subject=f"[อนุมัติเรียบร้อย] {submission.form_type.name} ({submission.submission_no})",
+                        body_text=(
+                            f"คำขอของท่านได้รับอนุญาตจากผู้พิพากษาหัวหน้าศาลเรียบร้อยแล้ว\n"
+                            f"เลขที่คำขอ: {submission.submission_no}\n\n"
+                            f"คลิกปุ่มด้านล่างเพื่อเปิดดูและพิมพ์เอกสาร PDF"
+                        ),
+                        action_label='เปิดดูและพิมพ์เอกสาร (PDF)',
+                        ref_key=f'eform_approved:{submission.id}',
+                        dedupe_key=f'eform-approved-{submission.id}',
+                        priority='NORMAL',
+                        action_style='success',
+                        action_icon='print',
+                    )
 
             elif action_name == 'reject':
                 step = 'CHIEF_JUDGE' if submission.status == 'PENDING_CHIEF' else 'DIRECTOR'
@@ -421,6 +746,23 @@ class FormSubmissionViewSet(viewsets.ModelViewSet):
                 )
                 submission.status = 'REJECTED'
                 submission.save()
+                if submission.requester_id:
+                    _send_eform_mailbox_notification(
+                        submission=submission,
+                        user_ids=[submission.requester_id],
+                        subject=f"[ไม่อนุมัติ] {submission.form_type.name} ({submission.submission_no})",
+                        body_text=(
+                            f"คำขอของท่านไม่ได้รับการอนุมัติ\n"
+                            f"เลขที่คำขอ: {submission.submission_no}\n"
+                            f"เหตุผล: {comment or 'ไม่อนุมัติ'}"
+                        ),
+                        action_label='เปิดดูรายละเอียดคำขอ',
+                        ref_key=f'eform_rejected:{submission.id}',
+                        dedupe_key=f'eform-rejected-{submission.id}',
+                        priority='HIGH',
+                        action_style='danger',
+                        action_icon='cancel',
+                    )
 
             else:
                 return Response({'error': f"Unknown action: {action_name}"}, status=status.HTTP_400_BAD_REQUEST)
@@ -603,6 +945,55 @@ class FormSubmissionViewSet(viewsets.ModelViewSet):
             data_dict.setdefault('total_distance', '.........')
             data_dict.setdefault('fuel_used_liters', '.........')
 
+        # Attendance Memo specific tokens (บันทึกข้อความชี้แจงกรณีสแกนลายมือชื่อ)
+        reason_type = str(data_dict.get('reason_type') or '').strip()
+        inc_date = str(data_dict.get('incident_date') or '').strip() or data_dict['request_date']
+        half_period = str(data_dict.get('half_day_period') or '').strip()
+        reason_other = str(data_dict.get('reason_other') or '').strip()
+
+        r1_on = reason_type == 'ลืมสแกนเวลามาปฏิบัติราชการ'
+        r2_on = reason_type == 'ลืมสแกนเวลากลับจากปฏิบัติราชการ'
+        r3_on = reason_type == 'สแกนเวลาเข้าปฏิบัติราชการแล้วไม่ปรากฏในระบบ'
+        r4_on = reason_type == 'สแกนเวลากลับจากปฏิบัติราชการแล้วไม่ปรากฏในระบบ'
+        r5_on = reason_type == 'มาสแกนฯ ครึ่งวัน'
+        r6_on = reason_type == 'อื่น ๆ'
+
+        dots = '..........................'
+        data_dict['cb_r1'] = '[ / ]' if r1_on else '[   ]'
+        data_dict['cb_r2'] = '[ / ]' if r2_on else '[   ]'
+        data_dict['cb_r3'] = '[ / ]' if r3_on else '[   ]'
+        data_dict['cb_r4'] = '[ / ]' if r4_on else '[   ]'
+        data_dict['cb_r5'] = '[ / ]' if r5_on else '[   ]'
+        data_dict['cb_r6'] = '[ / ]' if r6_on else '[   ]'
+        data_dict['r1_date'] = inc_date if r1_on else dots
+        data_dict['r2_date'] = inc_date if r2_on else dots
+        data_dict['r3_date'] = inc_date if r3_on else dots
+        data_dict['r4_date'] = inc_date if r4_on else dots
+        data_dict['r5_date'] = inc_date if r5_on else dots
+        data_dict['cb_morning'] = '[ / ]' if (r5_on and half_period == 'เช้า') else '[   ]'
+        data_dict['cb_afternoon'] = '[ / ]' if (r5_on and half_period == 'บ่าย') else '[   ]'
+        data_dict['reason_other_line'] = reason_other if (r6_on or reason_other) else '........................................................................'
+
+        w1_app = submission.approvals.filter(step='WITNESS_1', status='APPROVED').first()
+        w2_app = submission.approvals.filter(step='WITNESS_2', status='APPROVED').first()
+        data_dict['witness_1_name'] = submission.witness_1_name or data_dict.get('witness_1_name') or '........................................'
+        data_dict['witness_2_name'] = submission.witness_2_name or data_dict.get('witness_2_name') or '........................................'
+        if w1_app and w1_app.action_at:
+            w1_dt = timezone.localtime(w1_app.action_at)
+            data_dict['witness_1_ack_note'] = f"(รับทราบในระบบแล้ว {w1_dt.day:02d}/{w1_dt.month:02d}/{w1_dt.year + 543} {w1_dt:%H:%M} น.)"
+        else:
+            data_dict['witness_1_ack_note'] = "(รอพยานรับทราบในระบบ)"
+        if w2_app and w2_app.action_at:
+            w2_dt = timezone.localtime(w2_app.action_at)
+            data_dict['witness_2_ack_note'] = f"(รับทราบในระบบแล้ว {w2_dt.day:02d}/{w2_dt.month:02d}/{w2_dt.year + 543} {w2_dt:%H:%M} น.)"
+        else:
+            data_dict['witness_2_ack_note'] = "(รอพยานรับทราบในระบบ)"
+
+        if dir_approval:
+            data_dict['director_order_text'] = dir_approval.comment or 'ทราบ\nให้เพิ่มรายงานและหมายเหตุในระบบฯ'
+        else:
+            data_dict['director_order_text'] = 'ทราบ\nให้เพิ่มรายงานและหมายเหตุในระบบฯ'
+
         now_local = timezone.localtime()
         now_thai_str = f"{now_local.day:02d}/{now_local.month:02d}/{now_local.year + 543} {now_local:%H:%M} น."
         pdf_bytes = render_studio_pdf(
@@ -638,3 +1029,35 @@ class RenderStudioPreviewView(APIView):
         response = HttpResponse(pdf_bytes, content_type='application/pdf')
         response['Content-Disposition'] = 'inline; filename="preview.pdf"'
         return response
+
+
+class EformsUsersListView(APIView):
+    """
+    GET /api/eforms/users/ -> รายชื่อบุคลากรในระบบสำหรับเลือกเป็นพยาน 1 / พยาน 2 หรือผู้เกี่ยวข้อง
+    """
+    authentication_classes = [FormStudioJWTAuthentication]
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        q = (request.query_params.get('q') or '').strip()
+        qs = User.objects.filter(is_active=True).exclude(username__in=['root', 'beebee'])
+        if q:
+            qs = qs.filter(
+                Q(first_name__icontains=q) |
+                Q(last_name__icontains=q) |
+                Q(username__icontains=q) |
+                Q(position__icontains=q) |
+                Q(department__icontains=q)
+            )
+        qs = qs.order_by('first_name', 'last_name', 'id')[:300]
+        results = [
+            {
+                'id': u.id,
+                'username': u.username,
+                'display_name': _format_user_full_name(u),
+                'position': getattr(u, 'position', '') or '',
+                'department': getattr(u, 'department', '') or '',
+            }
+            for u in qs
+        ]
+        return Response({'results': results})

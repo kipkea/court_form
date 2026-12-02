@@ -50,8 +50,22 @@ class MainHomeScreen extends StatefulWidget {
 
 class _MainHomeScreenState extends State<MainHomeScreen> {
   int _activeTabIndex = 0;
+  int? _deepLinkSubmissionId;
   final _userCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    final qp = Uri.base.queryParameters;
+    final subId = int.tryParse(qp['submission_id'] ?? '');
+    if (subId != null) {
+      _deepLinkSubmissionId = subId;
+      _activeTabIndex = 1;
+    } else if (qp['tab'] == 'approvals') {
+      _activeTabIndex = 1;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -84,7 +98,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
 
     final tabs = <Widget>[
       EformsCatalogTab(onSwitchToApprovalsTab: () => setState(() => _activeTabIndex = 1)),
-      const VehicleApprovalsTab(),
+      VehicleApprovalsTab(initialSubmissionId: _deepLinkSubmissionId),
       WorkspaceTab(onSwitchToBatchTab: () => setState(() => _activeTabIndex = 3)),
       const BatchMergeTab(),
       if (showServerAdminTabs) AdminManageTab(onOpenDesigner: () => setState(() => _activeTabIndex = 2)),

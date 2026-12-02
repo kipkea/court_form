@@ -217,6 +217,14 @@ class ApiService {
     await _dio.delete('../eforms/forms/$id/');
   }
 
+  Future<List<Map<String, dynamic>>> fetchEformUsers({String? q}) async {
+    final res = await _dio.get('../eforms/users/', queryParameters: {
+      if (q != null && q.isNotEmpty) 'q': q,
+    });
+    final list = res.data['results'] as List? ?? [];
+    return List<Map<String, dynamic>>.from(list);
+  }
+
   Future<List<Map<String, dynamic>>> fetchSuggestions(
     String fieldName, {
     String? formCode,

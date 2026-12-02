@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+import '../providers/form_provider.dart';
 import '../services/api_service.dart';
 import '../services/web_helper.dart';
 
@@ -24,6 +26,8 @@ class _DynamicFormDialogState extends State<DynamicFormDialog> {
   final _formKey = GlobalKey<FormState>();
   final Map<String, dynamic> _values = {};
   final Map<String, TextEditingController> _controllers = {};
+  List<Map<String, dynamic>> _users = [];
+  bool _isLoadingUsers = false;
   bool _isSubmitting = false;
   String? _errorMessage;
 
@@ -31,33 +35,70 @@ class _DynamicFormDialogState extends State<DynamicFormDialog> {
   void initState() {
     super.initState();
     _initFields();
+    _maybeLoadUsers();
+  }
+
+  Future<void> _maybeLoadUsers() async {
+    final fields = widget.formType['fields_schema'] as List? ?? [];
+    final hasUserSelect = fields.any((raw) => ((raw as Map)['type'] ?? '').toString().toLowerCase() == 'user_select');
+    if (!hasUserSelect) return;
+    setState(() => _isLoadingUsers = true);
+    try {
+      final list = await widget.api.fetchEformUsers();
+      if (mounted) {
+        setState(() {
+          _users = list;
+          _isLoadingUsers = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoadingUsers = false);
+    }
   }
 
   void _initFields() {
     final fields = widget.formType['fields_schema'] as List? ?? [];
     final now = DateTime.now();
-    final df = DateFormat('dd/MM/yyyy');
+    final thaiDateStr = '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year + 543}';
     final tf = DateFormat('HH:mm');
+
+    String autoName = '';
+    String autoPos = '';
+    String autoDept = '';
+    try {
+      final prov = Provider.of<FormProvider>(context, listen: false);
+      if (prov.user != null) {
+        autoName = prov.displayName;
+        autoPos = prov.position;
+        autoDept = prov.department;
+      }
+    } catch (_) {}
 
     for (final raw in fields) {
       final f = Map<String, dynamic>.from(raw as Map);
       final name = f['name'] as String;
       final type = (f['type'] ?? 'text').toString().toLowerCase();
-      final defaultVal = f['default_value'] ?? '';
+      final defaultVal = (f['default_value'] ?? '').toString();
 
       if (type == 'checkbox') {
-        _values[name] = defaultVal == true || defaultVal == 'true';
+        _values[name] = f['default_value'] == true || defaultVal == 'true';
       } else if (type == 'date') {
-        final val = defaultVal.isNotEmpty ? defaultVal : df.format(now);
+        final val = defaultVal.isNotEmpty ? defaultVal : thaiDateStr;
         _values[name] = val;
         _controllers[name] = TextEditingController(text: val);
       } else if (type == 'time') {
         final val = defaultVal.isNotEmpty ? defaultVal : tf.format(now);
         _values[name] = val;
         _controllers[name] = TextEditingController(text: val);
+      } else if (type == 'user_select') {
+        _values[name] = defaultVal;
       } else {
-        _values[name] = defaultVal.toString();
-        _controllers[name] = TextEditingController(text: defaultVal.toString());
+        String initVal = defaultVal;
+        if (initVal.isEmpty && name == 'requester_name') initVal = autoName;
+        if (initVal.isEmpty && name == 'requester_position') initVal = autoPos;
+        if (initVal.isEmpty && name == 'requester_department') initVal = autoDept;
+        _values[name] = initVal;
+        _controllers[name] = TextEditingController(text: initVal);
       }
     }
   }
@@ -377,6 +418,64 @@ class _DynamicFormDialogState extends State<DynamicFormDialog> {
             },
           ),
         ),
+      );
+    }
+
+    if (type == 'user_select') {
+      final curVal = (_values[name] ?? '').toString();
+      final validVal = _users.any((u) => '${u['id']}' == curVal) ? curVal : null;
+      return SizedBox(
+        width: 380,
+        child: _isLoadingUsers
+            ? InputDecorator(
+                decoration: InputDecoration(
+                  labelText: required ? '$label *' : label,
+                  border: const OutlineInputBorder(),
+                ),
+                child: Row(
+                  children: [
+                    const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                    const SizedBox(width: 8),
+                    Text('กำลังโหลดรายชื่อบุคลากร...', style: GoogleFonts.sarabun(fontSize: 13)),
+                  ],
+                ),
+              )
+            : DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: validVal,
+                decoration: InputDecoration(
+                  labelText: required ? '$label *' : label,
+                  labelStyle: GoogleFonts.sarabun(),
+                  border: const OutlineInputBorder(),
+                  prefixIcon: const Icon(Icons.person_search_rounded, size: 19),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                ),
+                items: _users.map((u) {
+                  final uid = '${u['id']}';
+                  final disp = (u['display_name'] ?? u['username'] ?? '').toString();
+                  final pos = (u['position'] ?? '').toString();
+                  return DropdownMenuItem<String>(
+                    value: uid,
+                    child: Text(
+                      pos.isNotEmpty ? '$disp ($pos)' : disp,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.sarabun(fontSize: 13.5),
+                    ),
+                  );
+                }).toList(),
+                onChanged: (val) {
+                  setState(() => _values[name] = val ?? '');
+                },
+                validator: (v) {
+                  if (required && (v == null || v.isEmpty)) {
+                    return 'กรุณาเลือก $label';
+                  }
+                  if (name == 'witness_2_id' && v != null && v.isNotEmpty && v == (_values['witness_1_id'] ?? '').toString()) {
+                    return 'พยานคนที่ 2 ต้องไม่ซ้ำกับพยานคนที่ 1';
+                  }
+                  return null;
+                },
+              ),
       );
     }
 

@@ -7,7 +7,12 @@ import '../providers/form_provider.dart';
 import '../services/web_helper.dart';
 
 class VehicleApprovalsTab extends StatefulWidget {
-  const VehicleApprovalsTab({super.key});
+  final int? initialSubmissionId;
+
+  const VehicleApprovalsTab({
+    super.key,
+    this.initialSubmissionId,
+  });
 
   @override
   State<VehicleApprovalsTab> createState() => _VehicleApprovalsTabState();
@@ -20,6 +25,8 @@ class _VehicleApprovalsTabState extends State<VehicleApprovalsTab> with SingleTi
   List<Map<String, dynamic>> _submissions = [];
   List<Map<String, dynamic>> _vehicles = [];
   List<Map<String, dynamic>> _drivers = [];
+  String _formFilter = 'ALL';
+  bool _handledInitialDeepLink = false;
 
   bool _isLoading = true;
   String? _errorMessage;
@@ -46,7 +53,7 @@ class _VehicleApprovalsTabState extends State<VehicleApprovalsTab> with SingleTi
     });
 
     try {
-      final subs = await prov.apiService.fetchSubmissions(formCode: 'VEHICLE_REQUEST');
+      final subs = await prov.apiService.fetchSubmissions();
       final vehs = await prov.apiService.fetchVehicles();
       final drvs = await prov.apiService.fetchDrivers();
 
@@ -57,6 +64,25 @@ class _VehicleApprovalsTabState extends State<VehicleApprovalsTab> with SingleTi
         _drivers = drvs;
         _isLoading = false;
       });
+
+      // หากเปิดมาจาก Hot Link ใน Court Mailbox (?submission_id=...) ให้เปิดหน้าดำเนินการทันที
+      if (!_handledInitialDeepLink && widget.initialSubmissionId != null) {
+        _handledInitialDeepLink = true;
+        final target = subs.where((s) => s['id'] == widget.initialSubmissionId).firstOrNull;
+        if (target != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            final st = (target['status'] ?? '').toString();
+            if (st == 'PENDING_WITNESSES') {
+              _openWitnessAcknowledgeModal(target);
+            } else if (st == 'PENDING_DIRECTOR') {
+              _openApprovalModal(target, true);
+            } else if (st == 'PENDING_CHIEF') {
+              _openApprovalModal(target, false);
+            }
+          });
+        }
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -64,6 +90,129 @@ class _VehicleApprovalsTabState extends State<VehicleApprovalsTab> with SingleTi
         _errorMessage = e.toString();
       });
     }
+  }
+
+  Future<void> _openWitnessAcknowledgeModal(Map<String, dynamic> subSummary) async {
+    final prov = Provider.of<FormProvider>(context, listen: false);
+    final id = subSummary['id'] as int;
+    final detail = await prov.apiService.fetchSubmissionDetail(id);
+    if (!mounted) return;
+
+    final meId = prov.user?['id'];
+    final w1Id = detail['witness_1'];
+    final w2Id = detail['witness_2'];
+    final w1Ok = detail['witness_1_approved'] == true;
+    final w2Ok = detail['witness_2_approved'] == true;
+    int? chosenSlot;
+    if (meId != null && w1Id == meId && !w1Ok) {
+      chosenSlot = 1;
+    } else if (meId != null && w2Id == meId && !w2Ok) {
+      chosenSlot = 2;
+    } else if (!w1Ok) {
+      chosenSlot = 1;
+    } else if (!w2Ok) {
+      chosenSlot = 2;
+    }
+
+    final commentCtrl = TextEditingController(text: 'รับทราบและยืนยันข้อเท็จจริงในฐานะพยาน');
+    bool isSaving = false;
+
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          title: Row(
+            children: [
+              const Icon(Icons.how_to_reg_rounded, color: Color(0xFF00695C)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'ยืนยันรับทราบในฐานะพยาน',
+                  style: GoogleFonts.sarabun(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: 520,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: Colors.teal.shade50, borderRadius: BorderRadius.circular(8)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('${detail['form_type_name'] ?? ''} (${detail['submission_no']})', style: GoogleFonts.sarabun(fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 4),
+                      Text('ผู้เสนอ: ${detail['requester_name']} (${detail['requester_position']})', style: GoogleFonts.sarabun()),
+                      Text('รายละเอียด: ${detail['purpose_summary']}', style: GoogleFonts.sarabun()),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          Chip(
+                            avatar: Icon(w1Ok ? Icons.check_circle : Icons.hourglass_top, size: 16, color: w1Ok ? Colors.teal : Colors.orange),
+                            label: Text('พยาน 1: ${detail['witness_1_name'] ?? '-'} (${w1Ok ? 'รับทราบแล้ว' : 'รอรับทราบ'})', style: GoogleFonts.sarabun(fontSize: 12)),
+                          ),
+                          Chip(
+                            avatar: Icon(w2Ok ? Icons.check_circle : Icons.hourglass_top, size: 16, color: w2Ok ? Colors.teal : Colors.orange),
+                            label: Text('พยาน 2: ${detail['witness_2_name'] ?? '-'} (${w2Ok ? 'รับทราบแล้ว' : 'รอรับทราบ'})', style: GoogleFonts.sarabun(fontSize: 12)),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text('หมายเหตุการรับทราบ:', style: GoogleFonts.sarabun(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: commentCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(border: OutlineInputBorder()),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'เมื่อพยานทั้ง 2 คนยืนยันรับทราบครบถ้วน ระบบจะส่งเรื่องเสนอผู้อำนวยการฯ พร้อมแจ้งเตือนทาง Court Mailbox โดยอัตโนมัติ',
+                  style: GoogleFonts.sarabun(fontSize: 12.5, color: Colors.blueGrey.shade600),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            OutlinedButton(
+              onPressed: isSaving ? null : () => Navigator.pop(ctx),
+              child: Text('ยกเลิก', style: GoogleFonts.sarabun()),
+            ),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00695C), foregroundColor: Colors.white),
+              onPressed: isSaving || chosenSlot == null
+                  ? null
+                  : () async {
+                      setModalState(() => isSaving = true);
+                      await prov.apiService.performSubmissionAction(id, {
+                        'action': 'witness_acknowledge',
+                        'witness_slot': chosenSlot,
+                        'comment': commentCtrl.text.trim(),
+                      });
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      _loadAllData();
+                    },
+              icon: isSaving
+                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.verified_user_rounded),
+              label: Text('ยืนยันรับทราบเป็นพยานคนที่ ${chosenSlot ?? ''}', style: GoogleFonts.sarabun(fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
+    commentCtrl.dispose();
   }
 
   // Action Dialog for Director / Chief Judge
@@ -75,9 +224,13 @@ class _VehicleApprovalsTabState extends State<VehicleApprovalsTab> with SingleTi
     final detail = await prov.apiService.fetchSubmissionDetail(id);
     if (!mounted) return;
 
+    final isVehicleForm = detail['is_vehicle_form'] == true;
     int? selectedVehicleId = detail['vehicle'] ?? (_vehicles.isNotEmpty ? _vehicles.first['id'] as int : null);
     int? selectedDriverId = detail['driver'] ?? (_drivers.isNotEmpty ? _drivers.first['id'] as int : null);
-    final commentCtrl = TextEditingController(text: isDirector ? 'เห็นควรจัดรถตามเสนอ' : 'อนุญาต');
+    final defaultComment = isDirector
+        ? (isVehicleForm ? 'เห็นควรจัดรถตามเสนอ' : 'ทราบ\nให้เพิ่มรายงานและหมายเหตุในระบบฯ')
+        : 'อนุญาต';
+    final commentCtrl = TextEditingController(text: defaultComment);
     bool isSaving = false;
 
     await showDialog(
@@ -138,7 +291,7 @@ class _VehicleApprovalsTabState extends State<VehicleApprovalsTab> with SingleTi
                     ),
                     const SizedBox(height: 16),
 
-                    if (isDirector) ...[
+                    if (isDirector && isVehicleForm) ...[
                       Text('เลือกรถที่จัดให้:', style: GoogleFonts.sarabun(fontWeight: FontWeight.bold)),
                       const SizedBox(height: 6),
                       DropdownButtonFormField<int>(
@@ -217,8 +370,8 @@ class _VehicleApprovalsTabState extends State<VehicleApprovalsTab> with SingleTi
                         await prov.apiService.performSubmissionAction(id, {
                           'action': actionName,
                           'comment': commentCtrl.text,
-                          'assigned_vehicle': selectedVehicleId,
-                          'assigned_driver': selectedDriverId,
+                          if (isVehicleForm) 'assigned_vehicle': selectedVehicleId,
+                          if (isVehicleForm) 'assigned_driver': selectedDriverId,
                         });
                         if (mounted) Navigator.pop(ctx);
                         _loadAllData();
@@ -449,7 +602,7 @@ class _VehicleApprovalsTabState extends State<VehicleApprovalsTab> with SingleTi
             labelStyle: GoogleFonts.sarabun(fontWeight: FontWeight.bold),
             unselectedLabelStyle: GoogleFonts.sarabun(),
             tabs: [
-              Tab(icon: const Icon(Icons.rule_rounded, size: 20), text: '1. รายการขอใช้รถ & รออนุมัติ (${_submissions.length})'),
+              Tab(icon: const Icon(Icons.rule_rounded, size: 20), text: '1. รายการคำขอ / พยาน / รออนุมัติ (${_submissions.length})'),
               Tab(icon: const Icon(Icons.local_shipping_rounded, size: 20), text: '2. บันทึกไมล์ & น้ำมันเชื้อเพลิง'),
               Tab(icon: const Icon(Icons.directions_car_filled_rounded, size: 20), text: '3. ข้อมูลรถส่วนกลางของศาล (${_vehicles.length})'),
             ],
@@ -472,26 +625,64 @@ class _VehicleApprovalsTabState extends State<VehicleApprovalsTab> with SingleTi
   }
 
   Widget _buildSubmissionsTab() {
-    if (_submissions.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.directions_car_outlined, size: 64, color: Colors.grey.shade400),
-            const SizedBox(height: 12),
-            Text('ยังไม่มีรายการขอใช้รถส่วนกลาง', style: GoogleFonts.sarabun(fontSize: 16, color: Colors.grey.shade600)),
-          ],
-        ),
-      );
-    }
+    final filtered = _submissions.where((s) {
+      if (_formFilter == 'ALL') return true;
+      return (s['form_type_code'] ?? '') == _formFilter;
+    }).toList();
 
-    return ListView.builder(
-      padding: const EdgeInsets.all(20),
-      itemCount: _submissions.length,
-      itemBuilder: (ctx, idx) {
-        final sub = _submissions[idx];
-        return _buildSubmissionCard(sub);
-      },
+    return Column(
+      children: [
+        Container(
+          color: Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+          child: Row(
+            children: [
+              ChoiceChip(
+                label: Text('ทั้งหมด (${_submissions.length})', style: GoogleFonts.sarabun(fontWeight: FontWeight.w600)),
+                selected: _formFilter == 'ALL',
+                onSelected: (_) => setState(() => _formFilter = 'ALL'),
+              ),
+              const SizedBox(width: 8),
+              ChoiceChip(
+                label: Text('บันทึกข้อความลงเวลา', style: GoogleFonts.sarabun(fontWeight: FontWeight.w600)),
+                selected: _formFilter == 'ATTENDANCE_MEMO',
+                onSelected: (_) => setState(() => _formFilter = 'ATTENDANCE_MEMO'),
+              ),
+              const SizedBox(width: 8),
+              ChoiceChip(
+                label: Text('ขอใช้รถส่วนกลาง', style: GoogleFonts.sarabun(fontWeight: FontWeight.w600)),
+                selected: _formFilter == 'VEHICLE_REQUEST',
+                onSelected: (_) => setState(() => _formFilter = 'VEHICLE_REQUEST'),
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: 'รีเฟรชรายการ',
+                onPressed: _loadAllData,
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+            ],
+          ),
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: filtered.isEmpty
+              ? Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.inbox_outlined, size: 64, color: Colors.grey.shade400),
+                      const SizedBox(height: 12),
+                      Text('ยังไม่มีรายการคำขอในหมวดนี้', style: GoogleFonts.sarabun(fontSize: 16, color: Colors.grey.shade600)),
+                    ],
+                  ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.all(20),
+                  itemCount: filtered.length,
+                  itemBuilder: (ctx, idx) => _buildSubmissionCard(filtered[idx]),
+                ),
+        ),
+      ],
     );
   }
 
@@ -526,14 +717,22 @@ class _VehicleApprovalsTabState extends State<VehicleApprovalsTab> with SingleTi
   Widget _buildSubmissionCard(Map<String, dynamic> sub) {
     final status = sub['status'] as String? ?? 'DRAFT';
     final isOutOfJur = sub['is_out_of_jurisdiction'] == true;
+    final isVehicle = sub['is_vehicle_form'] == true;
+    final reqWitnesses = sub['requires_witnesses'] == true;
+    final w1Ok = sub['witness_1_approved'] == true;
+    final w2Ok = sub['witness_2_approved'] == true;
     final subId = sub['id'] as int;
     final subNo = (sub['submission_no'] ?? 'permit_$subId').toString();
     final isPrintingThis = _printingSubmissionId == subId;
+    final isHighlighted = widget.initialSubmissionId != null && widget.initialSubmissionId == subId;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 14),
-      elevation: 1,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      elevation: isHighlighted ? 4 : 1,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: isHighlighted ? const BorderSide(color: Color(0xFF00695C), width: 2) : BorderSide.none,
+      ),
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
@@ -542,6 +741,22 @@ class _VehicleApprovalsTabState extends State<VehicleApprovalsTab> with SingleTi
             Row(
               children: [
                 _buildStatusBadge(status),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: isVehicle ? Colors.blue.shade50 : Colors.teal.shade50,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    (sub['form_type_name'] ?? '').toString(),
+                    style: GoogleFonts.sarabun(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.bold,
+                      color: isVehicle ? Colors.blue.shade900 : const Color(0xFF004D40),
+                    ),
+                  ),
+                ),
                 const SizedBox(width: 8),
                 if (isOutOfJur)
                   Container(
@@ -570,20 +785,57 @@ class _VehicleApprovalsTabState extends State<VehicleApprovalsTab> with SingleTi
                         style: GoogleFonts.sarabun(fontSize: 15, fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 4),
-                      Text('สถานที่ไป: ${sub['destination_summary']}', style: GoogleFonts.sarabun(fontSize: 13, color: Colors.blueGrey.shade700)),
-                      Text('วัตถุประสงค์: ${sub['purpose_summary']}', style: GoogleFonts.sarabun(fontSize: 13, color: Colors.blueGrey.shade700)),
+                      if (isVehicle) ...[
+                        Text('สถานที่ไป: ${sub['destination_summary']}', style: GoogleFonts.sarabun(fontSize: 13, color: Colors.blueGrey.shade700)),
+                        Text('วัตถุประสงค์: ${sub['purpose_summary']}', style: GoogleFonts.sarabun(fontSize: 13, color: Colors.blueGrey.shade700)),
+                      ] else ...[
+                        Text('รายละเอียด: ${sub['purpose_summary']}', style: GoogleFonts.sarabun(fontSize: 13.5, color: Colors.blueGrey.shade800)),
+                      ],
                     ],
                   ),
                 ),
                 Expanded(
                   flex: 2,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('รถที่จัดให้: ${sub['assigned_vehicle_plate'] ?? 'ยังไม่ได้จัดรถ'}', style: GoogleFonts.sarabun(fontSize: 13, fontWeight: FontWeight.bold)),
-                      Text('พนักงานขับรถ: ${sub['assigned_driver_name'] ?? 'ยังไม่ได้มอบหมาย'}', style: GoogleFonts.sarabun(fontSize: 13)),
-                    ],
-                  ),
+                  child: isVehicle
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('รถที่จัดให้: ${sub['assigned_vehicle_plate'] ?? 'ยังไม่ได้จัดรถ'}', style: GoogleFonts.sarabun(fontSize: 13, fontWeight: FontWeight.bold)),
+                            Text('พนักงานขับรถ: ${sub['assigned_driver_name'] ?? 'ยังไม่ได้มอบหมาย'}', style: GoogleFonts.sarabun(fontSize: 13)),
+                          ],
+                        )
+                      : reqWitnesses
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(w1Ok ? Icons.check_circle : Icons.hourglass_top, size: 15, color: w1Ok ? Colors.teal : Colors.orange),
+                                    const SizedBox(width: 4),
+                                    Expanded(
+                                      child: Text(
+                                        'พยาน 1: ${sub['witness_1_name'] ?? '-'} (${w1Ok ? 'รับทราบแล้ว' : 'รอรับทราบ'})',
+                                        style: GoogleFonts.sarabun(fontSize: 12.5, fontWeight: w1Ok ? FontWeight.bold : FontWeight.normal),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    Icon(w2Ok ? Icons.check_circle : Icons.hourglass_top, size: 15, color: w2Ok ? Colors.teal : Colors.orange),
+                                    const SizedBox(width: 4),
+                                    Expanded(
+                                      child: Text(
+                                        'พยาน 2: ${sub['witness_2_name'] ?? '-'} (${w2Ok ? 'รับทราบแล้ว' : 'รอรับทราบ'})',
+                                        style: GoogleFonts.sarabun(fontSize: 12.5, fontWeight: w2Ok ? FontWeight.bold : FontWeight.normal),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            )
+                          : const SizedBox.shrink(),
                 ),
               ],
             ),
@@ -597,11 +849,18 @@ class _VehicleApprovalsTabState extends State<VehicleApprovalsTab> with SingleTi
                       ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
                       : const Icon(Icons.print_rounded, size: 16),
                   label: Text(
-                    isPrintingThis ? 'กำลังสร้าง PDF...' : 'พิมพ์ใบอนุญาต (PDF)',
+                    isPrintingThis ? 'กำลังสร้าง PDF...' : (isVehicle ? 'พิมพ์ใบอนุญาต (PDF)' : 'พิมพ์บันทึกข้อความ (PDF)'),
                     style: GoogleFonts.sarabun(fontWeight: FontWeight.bold),
                   ),
                 ),
                 const SizedBox(width: 8),
+                if (status == 'PENDING_WITNESSES')
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(backgroundColor: Colors.deepOrange.shade700, foregroundColor: Colors.white),
+                    onPressed: () => _openWitnessAcknowledgeModal(sub),
+                    icon: const Icon(Icons.how_to_reg_rounded, size: 16),
+                    label: Text('ยืนยันรับทราบ (พยาน)', style: GoogleFonts.sarabun(fontWeight: FontWeight.bold)),
+                  ),
                 if (status == 'PENDING_DIRECTOR')
                   ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00695C), foregroundColor: Colors.white),
@@ -616,7 +875,7 @@ class _VehicleApprovalsTabState extends State<VehicleApprovalsTab> with SingleTi
                     icon: const Icon(Icons.gavel_rounded, size: 16),
                     label: Text('หัวหน้าศาล สั่งการ', style: GoogleFonts.sarabun(fontWeight: FontWeight.bold)),
                   ),
-                if (status == 'APPROVED')
+                if (status == 'APPROVED' && isVehicle)
                   ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(backgroundColor: Colors.amber.shade800, foregroundColor: Colors.white),
                     onPressed: () => _openCompleteTripModal(sub),
@@ -719,6 +978,11 @@ class _VehicleApprovalsTabState extends State<VehicleApprovalsTab> with SingleTi
     String label = status;
 
     switch (status) {
+      case 'PENDING_WITNESSES':
+        bg = Colors.deepOrange.shade50;
+        fg = Colors.deepOrange.shade900;
+        label = 'รอพยานรับทราบ (2 คน)';
+        break;
       case 'PENDING_DIRECTOR':
         bg = Colors.amber.shade100;
         fg = Colors.brown.shade900;

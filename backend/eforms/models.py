@@ -67,6 +67,7 @@ class FormType(models.Model):
     )
 
     requires_approval = models.BooleanField(default=False, verbose_name="ต้องผ่านการอนุมัติก่อนพิมพ์")
+    requires_witnesses = models.BooleanField(default=False, verbose_name="ต้องมีพยานรับทราบ 2 คนก่อนเสนอ ผอ.")
     is_vehicle_form = models.BooleanField(default=False, verbose_name="เป็นแบบฟอร์มขอใช้รถส่วนกลาง")
 
     sort_order = models.IntegerField(default=0, verbose_name="ลำดับการแสดงผล")
@@ -201,6 +202,7 @@ class FormSubmission(models.Model):
     """
     STATUS_CHOICES = (
         ('DRAFT', 'ร่างคำขอ'),
+        ('PENDING_WITNESSES', 'รอพยานรับทราบ (2 คน)'),
         ('PENDING_DIRECTOR', 'รอ ผอ. อนุมัติ/พิจารณา'),
         ('PENDING_CHIEF', 'เสนอ ผอ. แล้ว รอหัวหน้าศาลอนุมัติ'),
         ('APPROVED', 'อนุมัติเรียบร้อย'),
@@ -272,6 +274,26 @@ class FormSubmission(models.Model):
     purpose_summary = models.TextField(blank=True, default="", verbose_name="วัตถุประสงค์การขอใช้รถ")
     passenger_count = models.IntegerField(default=1, verbose_name="จำนวนผู้โดยสาร")
 
+    # ฟิลด์พยาน 2 คน (เช่น บันทึกข้อความชี้แจงกรณีลงเวลาปฏิบัติราชการ)
+    witness_1 = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name="พยานคนที่ 1"
+    )
+    witness_1_name = models.CharField(max_length=200, blank=True, default="", verbose_name="ชื่อ-สกุลพยานคนที่ 1")
+    witness_2 = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name="พยานคนที่ 2"
+    )
+    witness_2_name = models.CharField(max_length=200, blank=True, default="", verbose_name="ชื่อ-สกุลพยานคนที่ 2")
+
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="วันที่ยื่นคำขอ")
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -292,6 +314,8 @@ class FormApproval(models.Model):
     - นอกเขตอำนาจศาล: DIRECTOR (เห็นควรอนุญาต/เสนอ) -> CHIEF_JUDGE (อนุมัติ)
     """
     STEP_CHOICES = (
+        ('WITNESS_1', 'พยานคนที่ 1'),
+        ('WITNESS_2', 'พยานคนที่ 2'),
         ('DIRECTOR', 'ผู้อำนวยการฯ'),
         ('CHIEF_JUDGE', 'ผู้พิพากษาหัวหน้าศาล'),
     )
